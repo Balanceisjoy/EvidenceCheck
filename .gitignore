@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Private keys and local credentials
+*.key
+*.pem
+*.p12
+*.pfx
+.npmrc.local
+credentials.json
+credentials.local.json
+secrets.json
+secrets.local.json
+secrets/
+
+# Build output
+dist/
+build/
+
+# Hardhat generated files
+cache/
+artifacts/
+
+# Coverage reports
+coverage/
+coverage.json
+.nyc_output/
+lcov.info
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.swp
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
