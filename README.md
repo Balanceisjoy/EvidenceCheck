@@ -54,6 +54,25 @@ Open the local URL printed by Vite (usually http://localhost:5173/). The page di
 
 To check the production build, run `npm run build` from `frontend/`. Vite writes the output to `frontend/dist/`.
 
+## Run the backend locally
+
+The backend uses only the built-in Node.js HTTP module. No package installation or API key is required. From the repository root, run these commands in a separate terminal.
+
+```sh
+cd backend
+npm start
+```
+
+Open [the health endpoint](http://127.0.0.1:3001/health) in a browser. The server listens only on this computer. Press Ctrl+C in the server terminal to stop it.
+
+With Node.js 24.21.0 and npm 11.19.0, `GET /health` returned HTTP 200 with `Content-Type: application/json` and the following body.
+
+```json
+{"status":"ok"}
+```
+
+This check confirms that the local server responds. It makes no blockchain requests.
+
 ## Current development status
 
-B01 is in progress. The React frontend currently displays only the project title and subtitle. No backend, API key or wallet is needed to run it. The approved [project plan](EvidenceCheck-Project-Plan.pdf) records public transaction fixtures for future verification tests.
+B01 is in progress. The React frontend displays the project title and subtitle and runs independently of the backend. The developer has verified both locally in a browser. The next step is to confirm the remaining B01 tasks before starting B02 (Etherscan API V2 integration). The approved [project plan](EvidenceCheck-Project-Plan.pdf) records public transaction fixtures for future verification tests.
