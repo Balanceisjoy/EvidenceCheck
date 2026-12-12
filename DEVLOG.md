@@ -17,3 +17,14 @@
 - **Current backlog item** — B01 – Project setup.
 - No application code implemented yet.
 - **Next step** — Make the initial commit and push.
+
+## 2026-12-12
+
+- Confirmed the initial commit `1d9137e` and the local tracking branch `origin/main`.
+- **B01 – Project setup (in progress).** Created the frontend with Vite, React, JavaScript and plain CSS. The page displays only the EvidenceCheck heading and the subtitle “Independent Blockchain Evidence Verifier”.
+- Used Node.js 24.21.0 and npm 11.19.0. Installed React 19.3.1, React DOM 19.3.1, Vite 8.4.2 and @vitejs/plugin-react 6.3.1. Generated the npm lockfile and documented local setup in the README.
+- **Build passed.** `npm run build` generated the production files in `frontend/dist/`.
+- **Startup passed on retry.** A temporary file lock (EBUSY) blocked the first startup check. The Vite development server then returned HTTP 200 for the root page, main.jsx, App.jsx and App.css on 127.0.0.1:5173. Stopped the server after testing.
+- **Content check passed.** React's static rendering of App matched the expected heading and subtitle exactly.
+- **Manual visual check passed.** The developer started the frontend locally and confirmed in the browser that the heading and subtitle displayed as expected.
+- **Next step** — Continue B01 with minimal Node.js backend setup after approval.

@@ -1,0 +1,23 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f7fafc;
+  color: #142b42;
+}
+
+main {
+  padding: 18vh 1rem;
+  text-align: center;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 8vw, 4rem);
+  letter-spacing: -0.04em;
+}
+
+p {
+  margin: 0.5rem 0 0;
+  color: #40596c;
+  font-size: 1.125rem;
+}

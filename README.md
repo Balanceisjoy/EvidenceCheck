@@ -40,6 +40,20 @@ Sepolia report registration and integrity verification are mandatory project fea
 | Testnet registration | MetaMask and Ethereum Sepolia |
 | Version control | GitHub |
 
+## Run the frontend locally
+
+The frontend was tested with Node.js 24.21.0 and npm 11.19.0. From the repository root, install the locked dependencies and start the Vite development server.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite (usually http://localhost:5173/). The page displays **EvidenceCheck** and “Independent Blockchain Evidence Verifier”. Press Ctrl+C in the terminal to stop the server.
+
+To check the production build, run `npm run build` from `frontend/`. Vite writes the output to `frontend/dist/`.
+
 ## Current development status
 
-The project is in the planning and documentation stage. The approved [project plan](EvidenceCheck-Project-Plan.pdf) records public transaction fixtures checked against explorer records. Application and smart contract implementation and testing are planned.
+B01 is in progress. The React frontend currently displays only the project title and subtitle. No backend, API key or wallet is needed to run it. The approved [project plan](EvidenceCheck-Project-Plan.pdf) records public transaction fixtures for future verification tests.
