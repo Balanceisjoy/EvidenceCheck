@@ -56,7 +56,7 @@ To check the production build, run `npm run build` from `frontend/`. Vite writes
 
 ## Run the backend locally
 
-The backend uses only the built-in Node.js HTTP module. No package installation or API key is required. From the repository root, run these commands in a separate terminal.
+The local server uses the built-in Node.js HTTP module. The health check requires no package installation or API key. From the repository root, run these commands in a separate terminal.
 
 ```sh
 cd backend
@@ -73,6 +73,28 @@ With Node.js 24.21.0 and npm 11.19.0, `GET /health` returned HTTP 200 with `Cont
 
 This check confirms that the local server responds. It makes no blockchain requests.
 
+## Look up TX1 from the backend
+
+The standalone `getTransactionByHash(hash)` function in `backend/src/etherscan.js` uses Node.js fetch and [Etherscan API V2](https://docs.etherscan.io/api-reference/endpoint/ethgettransactionbyhash) on Ethereum Mainnet. No local server is needed.
+
+From the repository root in PowerShell, create the local file once.
+
+```powershell
+cd backend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+git check-ignore .env
+```
+
+Confirm that Git prints `.env`. Open `backend/.env` locally and paste your Etherscan API key after `ETHERSCAN_API_KEY=`. Keep the example blank. Never put the key in frontend code, a Vite variable, shell history or Git. Avoid logging the request URL because it includes the key. If the project folder syncs to cloud storage, prefer injecting the variable directly into the backend process from a secret manager and omit `--env-file=.env`.
+
+Run this command from `backend/` with Node.js 24.21.0. Node loads the file for this process only.
+
+```sh
+node --env-file=.env --input-type=module -e "import { getTransactionByHash } from './src/etherscan.js'; const tx = await getTransactionByHash('0xb34bbd6f3b174394e2e3aee3e441270da85482a38c82ba6ed4f69364fa649c11'); console.log(tx?.hash ?? 'Transaction unavailable')"
+```
+
+Expect the TX1 hash from Appendix B. The function returns the raw transaction with a matching hash, including pending transactions, or `null` for an explicit null result. Missing credentials, request failures, HTTP errors, API errors and missing or mismatched hashes raise errors. A matching hash alone does not establish successful execution.
+
 ## Current development status
 
-B01 is in progress. The React frontend displays the project title and subtitle and runs independently of the backend. The developer has verified both locally in a browser. The next step is to confirm the remaining B01 tasks before starting B02 (Etherscan API V2 integration). The approved [project plan](EvidenceCheck-Project-Plan.pdf) records public transaction fixtures for future verification tests.
+B02 is in progress. Local simulation checks passed. On 16 December 2026, the live TX1 lookup returned the expected hash, sender, recipient, value (0.1 ETH) and block number (25,286,315) from Appendix B of the [approved project plan](EvidenceCheck-Project-Plan.pdf). The [development log](DEVLOG.md) records the comparison. Execution status and UTC time still require separate receipt and block requests. Claim verification remains planned.

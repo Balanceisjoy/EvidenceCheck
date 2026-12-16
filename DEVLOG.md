@@ -37,3 +37,26 @@
 - **HTTP checks passed.** Verified that `GET /health` returned HTTP 200, `Content-Type: application/json` and exactly `{"status":"ok"}`. Both `GET /missing` and `POST /health` returned the expected HTTP 404. Stopped the test server and confirmed that the port no longer accepted connections.
 - **Manual verification passed.** The developer started the backend locally, opened `http://127.0.0.1:3001/health` in a browser and confirmed that it displayed `{"status":"ok"}`.
 - **Next step** — Confirm the remaining B01 tasks before starting B02 (Etherscan API V2 integration).
+
+## 2026-12-16
+
+- Prioritised B02 without closing B01. Started from a clean working tree at `3202ee0` on main, matching local origin/main.
+- Added a standalone Mainnet transaction lookup using Node.js fetch, a 10-second timeout and a backend environment variable. Kept the example empty and confirmed Git ignores backend/.env. No dependencies or HTTP routes added.
+- **Passed locally** on Node.js 24.21.0 from backend/ — `node --check src/etherscan.js` and ten temporary assertions using Node's strict assert module. Missing key rejected. A simulated TX1 lookup sent the expected V2 parameters and returned the matching object. Null returned null. HTTP 429, invalid JSON, provider status 0, JSON-RPC error, missing result, wrong hash and simulated network failure all raised errors without echoing the dummy key.
+- **Initial local checks** — No API key was available yet. The README command with the empty example correctly stopped before fetch. Actual timeout behaviour was not timed.
+
+### B02 – Live TX1 lookup
+
+- Confirmed that Git ignores `backend/.env` and that the file is absent from the index.
+- The first sandboxed request failed. The retry with network access passed using Node.js 24.21.0 from `backend/`, `--env-file=.env` and the existing `getTransactionByHash` function against Etherscan API V2 on Mainnet.
+- Compared the following fields with TX1 in Appendix B of the approved project plan (page 9). All five matched. Compared hexadecimal identifiers case-insensitively and converted both quantities to decimal with `BigInt`.
+
+| Field | Live response | Comparison with TX1 |
+| --- | --- | --- |
+| Hash | `0xb34bbd6f3b174394e2e3aee3e441270da85482a38c82ba6ed4f69364fa649c11` | Exact match |
+| Sender | `0x4e5bc1cd2c421ecfef65395b3237f90a97178c55` | Same address |
+| Recipient | `0xd97107064b8c7520aae6c6e6ca75bb2aa73b670d` | Same address |
+| Value | `0x16345785d8a0000` | 100000000000000000 wei = 0.1 ETH |
+| Block number | `0x181d6ab` | 25,286,315 |
+
+**Still unverified** — Retrieve the transaction receipt to check execution status (expected success) and the block to check its timestamp (expected 2026-06-10 10:01:23 UTC). No receipt or block request was made. This lookup alone does not complete T01.
