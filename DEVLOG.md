@@ -59,4 +59,30 @@
 | Value | `0x16345785d8a0000` | 100000000000000000 wei = 0.1 ETH |
 | Block number | `0x181d6ab` | 25,286,315 |
 
-**Still unverified** — Retrieve the transaction receipt to check execution status (expected success) and the block to check its timestamp (expected 2026-06-10 10:01:23 UTC). No receipt or block request was made. This lookup alone does not complete T01.
+The initial transaction lookup did not include a receipt or block request.
+
+### B02 – Receipt and block timestamp
+
+- Started from a clean working tree at `6360b22`. Shared request handling and hash checks across the backend lookups. Added receipt retrieval and UTC block time retrieval without new dependencies.
+- **Offline pass** — From backend/ on Node.js 24.21.0, ran `node --check src/etherscan.js` and `node --test --test-isolation=none test/etherscan.test.js`. All five tests passed. Simulations covered both execution statuses, UTC conversion, pending and missing data, mismatched identifiers, incomplete responses, out-of-range time, JSON-RPC errors and HTTP 429.
+- **Live pass** — The first sandboxed request failed. Retried with network access using the existing backend environment. TX1 and its receipt agreed on block number `0x181d6ab` (25,286,315) and block hash. The receipt transaction hash matched TX1 and the returned block number matched the requested number.
+
+| Appendix B field | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| Execution | Success | `0x1` | Pass |
+| Block time | 10 June 2026, 10:01:23 UTC | `2026-06-10T10:01:23.000Z` | Pass |
+
+**Limitations and next step** — Only TX1 was tested live. Pending, failed execution and provider errors were simulated. The live test compared transaction and receipt block hashes separately from the lookup functions. The block lookup checks the number only. Review cross-response consistency and independent chain ID checks before closing B02. No claim classification or T01 end-to-end test was performed.
+
+### B02 – Mainnet and identifier consistency
+
+- Added `getTransactionData(hash)` to link transaction, receipt and block using three requests. Reused the block lookup and UTC conversion. Checked the requested hash, block hashes, block numbers, transaction indices and the hash at the reported position in the block.
+- Required Mainnet on every request and a returned Mainnet chain ID on mined transactions. Checked receipt and block chain IDs when present. Etherscan does not guarantee these two fields. Transactions missing a required chain ID are rejected. Linked responses from one provider cannot independently establish chain identity or finality.
+- **Offline pass** — Node.js 24.21.0, from backend/, `node --check src/etherscan.js` and `node --test --test-isolation=none test/etherscan.test.js`. All 21 tests passed. New cases include wrong and missing identifiers, wrong chain, wrong block position, pending data, failed execution and rate limiting with HTTP 200.
+- **Live pass** — The sandbox request failed. The retry with network access passed all three lookups. TX1 matched Appendix B on hash, sender, recipient, 0.1 ETH, block 25,286,315, status `0x1` and `2026-06-10T10:01:23.000Z`. The transaction reported chain ID `0x1`. Both indices were `0x61` (97), and the list contained TX1 there. All three block hashes matched `0xda3670ce10995fee3ab9fd30a43bf023b0279ab0eb55a6b0d20cb606eee733c5`.
+- **Assessment** — B02 retrieval requirements on page 7 are met within Etherscan's documented data. Pending and unavailable results stop retrieval. Provider failures, rate limits and inconsistent records raise errors without classifying claims. Only TX1 was tested live. No automatic retries or timed timeout test. T01 remains untested end to end.
+
+### B02 – Technical completion review
+
+- **Technically complete** within the documented API limitations. Reviewed the implementation against the mandatory B02 requirements. Repeated the syntax check and all 21 offline tests successfully. Checked the recorded TX1 results against the previous live run without making new API requests.
+- **Next backlog item — B03 – Input and validation.**

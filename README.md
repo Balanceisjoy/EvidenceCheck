@@ -95,6 +95,36 @@ node --env-file=.env --input-type=module -e "import { getTransactionByHash } fro
 
 Expect the TX1 hash from Appendix B. The function returns the raw transaction with a matching hash, including pending transactions, or `null` for an explicit null result. Missing credentials, request failures, HTTP errors, API errors and missing or mismatched hashes raise errors. A matching hash alone does not establish successful execution.
 
+## Retrieve the receipt and block time
+
+From `backend/`, run the offline tests with Node.js 24.21.0. They replace fetch with simulated responses and use a dummy key.
+
+```sh
+node --test --test-isolation=none test/etherscan.test.js
+```
+
+For a live comparison with Appendix B, use the same backend environment as above. The combined lookup makes three requests for a mined transaction.
+
+```sh
+node --env-file=.env --input-type=module -e "import { getTransactionData } from './src/etherscan.js'; const data = await getTransactionData('0xb34bbd6f3b174394e2e3aee3e441270da85482a38c82ba6ed4f69364fa649c11'); if (data) console.log(data.transaction.blockNumber, data.receipt.status, data.timestamp); else console.log('Pending or unavailable')"
+```
+
+Expected output for TX1 is `0x181d6ab 0x1 2026-06-10T10:01:23.000Z`.
+
+- `getTransactionReceipt(hash)` checks the transaction hash and returns the raw receipt. Both success (`0x1`) and failed execution (`0x0`) are valid statuses. A null receipt or null block number returns `null`. A missing receipt alone cannot establish whether a transaction is pending.
+- `getBlockTimestamp(blockNumber)` accepts the hexadecimal block number from the transaction or receipt. It checks the returned block number and converts Unix seconds to ISO 8601 UTC. A null input skips the request. A null block result also returns `null`.
+- Both functions reject mismatched identifiers, malformed required fields and provider errors. Neither retries automatically.
+
+## B02 consistency checks
+
+Use `getTransactionData(hash)` for linked results. It returns `{ transaction, receipt, timestamp }` only after checking the requested transaction hash, the block number and hash across all three responses, and the transaction index against both the receipt and the block's ordered hash list. Standalone lookups cannot perform these cross-checks.
+
+All requests specify `chainid=1`. A mined [transaction](https://docs.etherscan.io/api-reference/endpoint/ethgettransactionbyhash) must report Mainnet in `chainId`. Older records without this field cannot pass. The documented [receipt](https://docs.etherscan.io/api-reference/endpoint/ethgettransactionreceipt) and [block](https://docs.etherscan.io/api-reference/endpoint/ethgetblockbynumber) responses do not guarantee a chain ID. If present, it must also identify Mainnet. Matching identifiers link these records within Etherscan. This does not independently verify the provider or establish finality.
+
+An explicit null result or pending transaction returns `null`. Missing required identifiers, inconsistent responses, rate limits and provider failures raise errors. None of these conditions disproves a claim. A valid failed execution remains available as receipt status `0x0`.
+
 ## Current development status
 
-B02 is in progress. Local simulation checks passed. On 16 December 2026, the live TX1 lookup returned the expected hash, sender, recipient, value (0.1 ETH) and block number (25,286,315) from Appendix B of the [approved project plan](EvidenceCheck-Project-Plan.pdf). The [development log](DEVLOG.md) records the comparison. Execution status and UTC time still require separate receipt and block requests. Claim verification remains planned.
+**B02 – Etherscan API integration is technically complete** within the API limitations above. All 21 offline tests passed. On 16 December 2026, live TX1 requests confirmed the hash, sender, recipient, value (0.1 ETH), block number (25,286,315), successful execution and block time (10 June 2026 at 10:01:23 UTC) from Appendix B of the [approved project plan](EvidenceCheck-Project-Plan.pdf). See the [development log](DEVLOG.md) for test results and limitations.
+
+**Next backlog item — B03 – Input and validation.** Claim verification remains planned.
