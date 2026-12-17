@@ -86,3 +86,27 @@ The initial transaction lookup did not include a receipt or block request.
 
 - **Technically complete** within the documented API limitations. Reviewed the implementation against the mandatory B02 requirements. Repeated the syntax check and all 21 offline tests successfully. Checked the recorded TX1 results against the previous live run without making new API requests.
 - **Next backlog item — B03 – Input and validation.**
+
+## 2026-12-17
+
+### B03 – Input and validation
+
+- Started from a clean working tree at `279b548`. Reviewed the claim types, input rules and Appendix B. Added a React form with conditional token and two-step fields, field-level errors and local validation. No new dependencies, backend requests or claim decisions.
+- Used decimal strings for positive amounts, with up to 18 decimal places for ETH. Token-specific precision remains for B05. Checked 20-byte address and 32-byte hash formats, distinct sequence hashes and a shared UTC interval with an inclusive start and exclusive end. Allowed A and C to match as in TX1 and TX3.
+- **Passed** on Node.js 24.21.0 from frontend/ — `node --test --test-isolation=none test/validation.test.js` passed all 10 tests, including malformed hashes and reversed intervals from T10, one wei, large amounts and leap-day boundaries. `npm run build` passed with Vite 8.4.2.
+- **Initial rendering check** — A temporary React static markup check confirmed the default direct ETH fields and absence of contract and second-step fields.
+
+The project developer completed the following manual browser checks.
+
+| Check | Observed result | Outcome |
+| --- | --- | --- |
+| Visual inspection | The developer approved the interface layout. | Pass |
+| Claim type | Switching between direct and two-step transfers displayed the corresponding fields. | Pass |
+| Required fields | The form rejected empty required fields. | Pass |
+| TX1 | The form accepted the Appendix B inputs for TX1. | Pass |
+| Token contract | The contract field appeared only for direct ERC-20 transfers. | Pass |
+| UTC interval | The form rejected an invalid interval. | Pass |
+
+**B03 completed.** The final review repeated all 10 automated validation tests and the production build successfully. The TX1 browser check covered input validation only. End-to-end claim verification remains open.
+
+**Next backlog item — B04 – Direct ETH verification.**

@@ -50,9 +50,27 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite (usually http://localhost:5173/). The page displays **EvidenceCheck** and “Independent Blockchain Evidence Verifier”. Press Ctrl+C in the terminal to stop the server.
+Open the local URL printed by Vite (usually http://localhost:5173/). The form defaults to a direct ETH transfer. Press Ctrl+C in the terminal to stop the server.
 
 To check the production build, run `npm run build` from `frontend/`. Vite writes the output to `frontend/dist/`.
+
+## Validate claim inputs (B03)
+
+Select the transfer type, fill in all visible fields and choose **Validate inputs**. Validation runs locally without the backend. A successful check only confirms input format. It makes no blockchain request.
+
+| Selection | Required transfer details |
+| --- | --- |
+| Direct ETH | Sender, recipient, transaction hash and ETH amount |
+| Direct ERC-20 | Sender, recipient, token contract address, transaction hash and token amount |
+| Two-step ETH | Sender A, shared address B, recipient C, distinct hashes and separate ETH amounts for A → B and B → C |
+
+Use `0x` followed by 40 hexadecimal characters for addresses and 64 for hashes. Address validation checks format only. Hash comparison ignores letter case. A and C may be the same.
+
+Enter positive amounts as decimal text with a point when needed. No rounding or floating-point conversion occurs. ETH accepts up to 18 decimal places. Token-specific precision requires known contract decimals in B05.
+
+Enter both times directly in UTC, to the second. The start is included and the end is excluded. Both transfers use the same window. For TX1 in Appendix B use 10 June 2026 00:00 through 11 June 2026 00:00 UTC. To try the T10 validation cases, shorten the hash or reverse the dates and submit again.
+
+Run `node --test --test-isolation=none test/validation.test.js` from `frontend/` to repeat the offline validation tests.
 
 ## Run the backend locally
 
@@ -127,4 +145,6 @@ An explicit null result or pending transaction returns `null`. Missing required 
 
 **B02 – Etherscan API integration is technically complete** within the API limitations above. All 21 offline tests passed. On 16 December 2026, live TX1 requests confirmed the hash, sender, recipient, value (0.1 ETH), block number (25,286,315), successful execution and block time (10 June 2026 at 10:01:23 UTC) from Appendix B of the [approved project plan](EvidenceCheck-Project-Plan.pdf). See the [development log](DEVLOG.md) for test results and limitations.
 
-**Next backlog item — B03 – Input and validation.** Claim verification remains planned.
+**B03 – Input and validation is complete.** All 10 automated validation tests, the production build and the developer's six manual browser checks passed. The form accepted TX1 as valid input. It does not yet verify transfers.
+
+**Next backlog item — B04 – Direct ETH verification.**
