@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { validateClaim } from './validation.js'
+import { verifyDirectEth } from './verifyDirectEth.js'
 import './App.css'
 
 function Field({ name, label, errors, ...props }) {
@@ -14,21 +15,86 @@ function Field({ name, label, errors, ...props }) {
   )
 }
 
+const labels = {
+  sender: 'Sender',
+  recipient: 'Recipient',
+  amount: 'ETH amount',
+  execution: 'Successful execution',
+  timeWindow: 'UTC time window'
+}
+
+function Result({ result }) {
+  return (
+    <section className="result">
+      <h3>{result.outcome}</h3>
+      {result.outcome === 'Insufficient evidence' &&
+        <p>Data is pending, unavailable or inconsistent. Try again later.</p>}
+      <dl>
+        {Object.entries(result.checks).map(([field, match]) => (
+          <div key={field}>
+            <dt>{labels[field]}</dt>
+            <dd className={match === false ? 'mismatch' : undefined}>
+              {match === null ? 'Unavailable' : match ? 'Match' : 'Mismatch'}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
 export default function App() {
   const [type, setType] = useState('direct')
   const [asset, setAsset] = useState('ETH')
   const [errors, setErrors] = useState(null)
+  const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const pending = useRef(null)
   const twoStep = type === 'twoStep'
   const token = !twoStep && asset === 'ERC-20'
 
-  function handleSubmit(event) {
+  const directEth = !twoStep && !token
+
+  function resetFeedback() {
+    pending.current?.abort()
+    pending.current = null
+    setLoading(false)
+    setFailed(false)
+    setResult(null)
+    setErrors(null)
+  }
+
+  async function handleSubmit(event) {
     event.preventDefault()
+    resetFeedback()
     const values = Object.fromEntries(new FormData(event.currentTarget))
     if (twoStep) values.asset = 'ETH'
     const issues = validateClaim(values)
     setErrors(issues)
     const first = Object.keys(issues)[0]
-    if (first) event.currentTarget.elements.namedItem(first)?.focus()
+    if (first) {
+      event.currentTarget.elements.namedItem(first)?.focus()
+      return
+    }
+    if (!directEth) return
+
+    const controller = new AbortController()
+    pending.current = controller
+    setLoading(true)
+    try {
+      const response = await fetch('/api/transactions/' + values.hash, { signal: controller.signal })
+      if (!response.ok && response.status !== 404) throw new Error('Lookup failed')
+      const evidence = response.status === 404 ? null : await response.json()
+      if (!controller.signal.aborted) setResult(verifyDirectEth(values, evidence))
+    } catch {
+      if (!controller.signal.aborted) setFailed(true)
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null
+        setLoading(false)
+      }
+    }
   }
 
   const fields = { errors: errors ?? {} }
@@ -41,9 +107,11 @@ export default function App() {
         <h1>EvidenceCheck</h1>
         <span>Ethereum Mainnet</span>
       </header>
-      <form noValidate onSubmit={handleSubmit} onChange={() => setErrors(null)}>
+      <form noValidate onSubmit={handleSubmit} onChange={resetFeedback}>
         <h2>Transfer claim</h2>
-        <p>All fields are required. Input checks run locally.</p>
+        <p>All fields are required. {directEth
+          ? 'Only the transaction hash is sent for lookup.'
+          : 'Only input validation is available for this transfer type.'}</p>
         <section>
           <div className="pair">
             <div>
@@ -86,11 +154,15 @@ export default function App() {
             <Field {...time} name="end" label="End (exclusive)" />
           </div>
         </section>
-        <button type="submit">Validate inputs</button>
+        <button type="submit" disabled={loading}>
+          {loading ? 'Verifying…' : directEth ? 'Verify transfer' : 'Validate inputs'}
+        </button>
         <div role="status">
-          {errors && (Object.keys(errors).length
-            ? 'Correct the highlighted fields and validate again.'
-            : 'Inputs are valid. The transfer has not been verified.')}
+          {errors && Object.keys(errors).length > 0 && 'Correct the highlighted fields and try again.'}
+          {errors && !directEth && Object.keys(errors).length === 0 && 'Inputs are valid. The transfer has not been verified.'}
+          {loading && 'Retrieving Ethereum Mainnet data…'}
+          {failed && 'Could not retrieve transaction data. Check the backend connection and try again.'}
+          {result && <Result result={result} />}
         </div>
       </form>
     </main>

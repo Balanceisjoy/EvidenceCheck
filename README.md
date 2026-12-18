@@ -2,7 +2,7 @@
 
 ## Project overview
 
-EvidenceCheck is a blockchain development degree project. The planned locally runnable web application will check specific Ethereum Mainnet transfer claims against public transaction data and explain the evidence behind each outcome.
+EvidenceCheck is a blockchain development degree project. The local web application checks direct Ethereum Mainnet ETH transfers against public transaction data. ERC-20 and two-step transfers currently support input validation only.
 
 ## Purpose
 
@@ -56,7 +56,7 @@ To check the production build, run `npm run build` from `frontend/`. Vite writes
 
 ## Validate claim inputs (B03)
 
-Select the transfer type, fill in all visible fields and choose **Validate inputs**. Validation runs locally without the backend. A successful check only confirms input format. It makes no blockchain request.
+Select the transfer type and fill in all visible fields. **Verify transfer** validates a direct ETH claim locally before requesting data. **Validate inputs** checks ERC-20 and two-step inputs locally without a blockchain request.
 
 | Selection | Required transfer details |
 | --- | --- |
@@ -141,10 +141,30 @@ All requests specify `chainid=1`. A mined [transaction](https://docs.etherscan.i
 
 An explicit null result or pending transaction returns `null`. Missing required identifiers, inconsistent responses, rate limits and provider failures raise errors. None of these conditions disproves a claim. A valid failed execution remains available as receipt status `0x0`.
 
+## Verify direct ETH in the browser (B04)
+
+Configure the backend key as described above before starting or restarting `npm start` in `backend/`. Run `npm run dev` in `frontend/` in a second terminal. Open the Vite URL. The development proxy forwards `GET /api/transactions/:hash` to 127.0.0.1:3001. Only the hash leaves the form. A static production build needs equivalent routing to the backend.
+
+Select **Direct transfer** and **ETH**, then enter TX1 from Appendix B.
+
+| Field | Value |
+| --- | --- |
+| Sender | `0x4e5bc1CD2C421ECfef65395b3237F90A97178c55` |
+| Recipient | `0xd97107064B8c7520aaE6c6e6CA75bb2aa73B670D` |
+| Transaction hash | `0xb34bbd6f3b174394e2e3aee3e441270da85482a38c82ba6ed4f69364fa649c11` |
+| Amount | `0.1` |
+| UTC window | 2026-06-10 00:00:00 to 2026-06-11 00:00:00 |
+
+Choose **Verify transfer**. Expect a loading message followed by **Supports** and five matches. The verifier compares the top-level sender, recipient, exact value in wei, successful receipt status and UTC block time. It excludes internal transfers. Confirmed contract creation contradicts a claimed direct recipient.
+
+Repeat with one change at a time, restoring TX1 between attempts. Expect **Contradicts** for 5 ETH (amount), the sender copied into the recipient field (recipient), or a UTC window from 11 to 12 June at midnight (time window).
+
+Editing any field clears feedback and cancels the browser request. Try editing while a lookup is pending and check that no old result appears. Invalid input should produce no lookup. Pending or unavailable data (HTTP 404) and unusable evidence yield **Insufficient evidence**. Technical failures such as HTTP 502 show a retry message without a verdict. Stop the backend to test connection failure.
+
 ## Current development status
 
 **B02 – Etherscan API integration is technically complete** within the API limitations above. All 21 offline tests passed. On 16 December 2026, live TX1 requests confirmed the hash, sender, recipient, value (0.1 ETH), block number (25,286,315), successful execution and block time (10 June 2026 at 10:01:23 UTC) from Appendix B of the [approved project plan](EvidenceCheck-Project-Plan.pdf). See the [development log](DEVLOG.md) for test results and limitations.
 
-**B03 – Input and validation is complete.** All 10 automated validation tests, the production build and the developer's six manual browser checks passed. The form accepted TX1 as valid input. It does not yet verify transfers.
+**B03 – Input and validation is complete.** All 10 automated validation tests, the production build and the developer's six manual browser checks passed.
 
-**Next backlog item — B04 – Direct ETH verification.**
+**B04 – Direct ETH verification is complete.** All 82 automated tests and the frontend build passed. The developer confirmed that all manual browser checks passed, including T01, T03–T05, T09, T10, technical errors, transfer type restrictions and stale results. See the [development log](DEVLOG.md) for results, limitations and Codex contributions.

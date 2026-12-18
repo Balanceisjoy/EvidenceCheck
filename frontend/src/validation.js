@@ -1,4 +1,4 @@
-function utcTime(value) {
+export function utcTime(value) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value)) return null
   const iso = (value.length === 16 ? value + ':00' : value) + '.000Z'
   const date = new Date(iso)

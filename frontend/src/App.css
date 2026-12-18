@@ -76,3 +76,15 @@ button {
 
 button:hover { background: #094a50; }
 [role="status"]:not(:empty) { margin-top: 1rem; }
+button:disabled { background: #50677b; cursor: wait; }
+.result { padding: 1rem; background: #f3f6f9; border-radius: 6px; }
+.result dl { margin: 0; }
+.result dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .4rem 0;
+  border-top: 1px solid #d5dfe6;
+}
+.result dd { margin: 0; font-weight: 600; }
+.mismatch { color: #a71a29; }
