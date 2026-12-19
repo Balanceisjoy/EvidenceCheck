@@ -2,7 +2,7 @@
 
 ## Project overview
 
-EvidenceCheck is a blockchain development degree project. The local web application checks direct ETH and ERC-20 transfers on Ethereum Mainnet against public transaction data. Two-step transfers currently support input validation only.
+EvidenceCheck is a blockchain development degree project. The local web application checks direct ETH and ERC-20 transfers and two-step ETH sequences against public Ethereum Mainnet data.
 
 ## Purpose
 
@@ -15,7 +15,7 @@ The project is intended for investigators, blockchain analysts and digital evide
 ## Supported claim types
 
 - **Direct ETH or ERC-20 transfer.** One manually supplied transaction hash. The checks cover the sender, recipient, asset, exact amount, successful execution and UTC time window. ERC-20 verification uses a single event from the specified token contract.
-- **Two-step ETH transfer.** Two distinct manually supplied transaction hashes. The planned checks cover two successful transfers (A → B and B → C), the shared address, each amount, the UTC time window and transaction order.
+- **Two-step ETH transfer.** Two distinct manually supplied transaction hashes. The checks cover two successful transfers (A → B and B → C), the shared address, each amount, the UTC time window and transaction order.
 
 ## Verification outcomes
 
@@ -56,7 +56,7 @@ To check the production build, run `npm run build` from `frontend/`. Vite writes
 
 ## Validate claim inputs (B03)
 
-Select the transfer type and fill in all visible fields. **Verify transfer** validates direct ETH and ERC-20 claims locally before requesting data. **Validate inputs** checks two-step inputs locally without a blockchain request.
+Select the transfer type and fill in all visible fields. **Verify transfer** and **Verify sequence** validate the inputs locally before requesting data.
 
 | Selection     | Required transfer details                                                                             |
 | ------------- | ----------------------------------------------------------------------------------------------------- |
@@ -205,9 +205,62 @@ The project developer confirmed all 12 browser tests and both configuration chec
 | M09 | Edit during retrieval | No stale result appeared | Pass |
 | M10 | Stop the backend and submit | Technical error without a verdict | Pass |
 | M11 | Repeat TX1 for direct ETH | Supports, five matches | Pass |
-| M12 | Select two-step ETH | Only Validate inputs was available | Pass |
+| M12 | Select two-step ETH | At B05 only input validation was available. B06 adds sequence verification | Pass |
 | Archive RPC unavailable | Restart without archive configuration and verify TX2 | Insufficient evidence, historical precision unavailable | Pass |
 | Configuration restored | Restore the normal backend configuration and repeat TX2 | Supports again | Pass |
+
+## Verify a two-step ETH sequence (B06)
+
+### Manual browser checks
+
+1. Start `npm start` in `backend/` with the Etherscan key configured. Run `npm run dev` in `frontend/` in a second terminal and open the Vite URL. Archive RPC is unnecessary for ETH.
+2. Select **Two-step ETH transfer**. Confirm that the fund continuity limitation appears before submission. Enter these Appendix B values for T06 and T08. Use the same values for each variation unless specified.
+
+| Field | T06 and T08 input |
+| --- | --- |
+| Sender (A) | `0x4e5bc1CD2C421ECfef65395b3237F90A97178c55` |
+| Intermediate address (B) | `0xd97107064B8c7520aaE6c6e6CA75bb2aa73B670D` |
+| Recipient (C) | `0x4e58c1183b91df3708FB5861ff3531dc128E6e11` |
+| First hash (TX1) | `0xb34bbd6f3b174394e2e3aee3e441270da85482a38c82ba6ed4f69364fa649c11` |
+| First amount in ETH | `0.1` |
+| Second hash (TX3) | `0x3a09aada75133fccf8e5f2ec6419cab98d0aba9edbee6ea0f90e2b179ebe7703` |
+| Second amount in ETH | `260` |
+| Start UTC, inclusive | `2026-06-10 00:00:00` |
+| End UTC, exclusive | `2026-07-02 00:00:00` |
+
+3. **T06** — Choose **Verify sequence**. Expect a disabled button and loading message during both lookups. Expect **Supports** with five matches per transfer and matches for **First recipient = second sender** and **Transaction order**.
+4. **T08** — In the same result, check the separate **Fund continuity** section. Expect **Insufficient evidence** and an explanation that order cannot establish that the same funds continued onward. Check this limitation for every sequence outcome.
+5. **T07** — Keep the UTC interval. Use TX3 first with 260 ETH and TX1 second with 0.1 ETH. Set A and C to `0xd97107064B8c7520aaE6c6e6CA75bb2aa73B670D` and B to `0x4e58c1183b91df3708FB5861ff3531dc128E6e11`. Expect **Contradicts**. The second sender, intermediate address link and order should mismatch.
+6. Restore T06 before each test. Change only the first amount to `0.100000000000000001`, then only the second to `261`. Each should contradict just the affected amount. Set the end to `2026-07-01 04:25:59` UTC to exclude TX3.
+7. Copy TX1 into both hash fields, then separately reverse the dates. Each should show a local field error without a lookup.
+8. Replace TX3 with `0x0000000000000000000000000000000000000000000000000000000000000000`. If the provider returns no transaction, expect **Insufficient evidence** with unavailable second-leg and sequence checks. A provider failure should instead display a technical error.
+9. Edit a field after a result, then during a new lookup. Switch to direct mode during retrieval. Confirm old results disappear, late responses stay hidden and the button recovers. Stop the backend and submit valid inputs to check the technical error without a verdict. Restart it.
+10. Repeat the direct TX1 and TX2 browser tests above. Expect five and six matches respectively with the required providers configured.
+
+Only the two hashes are sent for sequential lookup. A 1.1-second pause limits bursts within one sequence. Leave time between submissions because concurrent requests can still hit provider limits. Block height and transaction index establish order. The application cannot determine the origin of funds.
+
+### B06 manual browser results
+
+The developer confirmed all 16 tests on 19 December 2026. After this review, the sequence check was renamed **First recipient = second sender**. It compares the two observed addresses. The form still calls the claimed address **Intermediate address (B)**. In M06 the observed addresses still match each other even though both differ from the entered B.
+
+| Test | Browser action | Observed result | Status |
+| --- | --- | --- | --- |
+| M01 / T06 | TX1 then TX3 | Supports, all 12 checks matched | Pass |
+| M02 / T07 | Reverse the references and leg details | Contradicts, second sender, address link and order mismatched | Pass |
+| M03 / T08 | Assess continuity for T06 | Insufficient evidence for continuity, sequence still supported | Pass |
+| M04 | First amount 0.100000000000000001 ETH | Contradicts, first amount mismatch | Pass |
+| M05 | Second amount 261 ETH | Contradicts, second amount mismatch | Pass |
+| M06 | Enter A as B | Contradicts, first recipient and second sender differ from the claimed B | Pass |
+| M07 | End at 2026-07-01 04:25:59 UTC | Contradicts, exclusive end excludes TX3 | Pass |
+| M08 | Enter TX1 twice | Local validation rejected duplicate hashes | Pass |
+| M09 | Reverse the dates | Local validation rejected the interval | Pass |
+| M10 | Use an unknown second hash | Insufficient evidence for the sequence | Pass |
+| M11 | Edit after verification | Previous result cleared | Pass |
+| M12 | Edit during retrieval | No stale result appeared | Pass |
+| M13 | Switch to direct mode during retrieval | Pending sequence lookup cancelled | Pass |
+| M14 | Submit with the backend stopped | Technical error without a verdict | Pass |
+| M15 | Direct ETH with TX1 | Supports, five matches | Pass |
+| M16 | Direct ERC-20 with TX2 | Supports, six matches | Pass |
 
 ## Current development status
 
@@ -218,3 +271,5 @@ The project developer confirmed all 12 browser tests and both configuration chec
 **B04 – Direct ETH verification is complete.** All 82 automated tests and the frontend build passed. The developer confirmed that all manual browser checks passed, including T01, T03–T05, T09, T10, technical errors, transfer type restrictions and stale results. See the [development log](DEVLOG.md) for results, limitations and Codex contributions.
 
 **B05 – Direct ERC-20 verification is technically complete.** The live TX2 integration, manual browser checks, 189 automated tests and production build passed. School approval of Alchemy as the additional archive provider remains pending.
+
+**B06 – Two-step ETH verification is technically complete.** All 16 manual browser checks passed. Live integration returned Supports for T06, Contradicts for T07 and Insufficient evidence for T08 fund continuity. All 260 automated tests, including the updated label rendering test, and the production build passed after the wording change. See the [development log](DEVLOG.md) for limitations and AI contributions.

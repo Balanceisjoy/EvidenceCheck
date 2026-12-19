@@ -79,6 +79,9 @@ button:hover { background: #094a50; }
 button:disabled { background: #50677b; cursor: wait; }
 .result { padding: 1rem; background: #f3f6f9; border-radius: 6px; }
 .result dl { margin: 0; }
+.result h4 { margin: 0 0 .4rem; }
+.continuity { border-top: 2px solid #075e62; padding-top: .8rem; }
+.continuity p { margin-top: .35rem; }
 .result dl div {
   display: flex;
   justify-content: space-between;

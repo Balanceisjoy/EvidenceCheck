@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { validateClaim } from './validation.js'
 import { lookupDirect } from './lookupDirect.js'
+import { lookupTwoStep } from './lookupTwoStep.js'
 import './App.css'
 
 function Field({ name, label, errors, ...props }) {
@@ -21,7 +22,9 @@ const labels = {
   recipient: 'Recipient',
   amount: 'ETH amount',
   execution: 'Successful execution',
-  timeWindow: 'UTC time window'
+  timeWindow: 'UTC time window',
+  linkedAddress: 'First recipient = second sender',
+  transactionOrder: 'Transaction order'
 }
 
 function Precision({ data }) {
@@ -38,25 +41,55 @@ function Precision({ data }) {
   )
 }
 
-function Result({ result }) {
-  const token = 'contract' in result.checks
+function Checks({ checks }) {
+  const token = 'contract' in checks
+  return (
+    <dl>
+      {Object.entries(checks).map(([field, match]) => (
+        <div key={field}>
+          <dt>{token && field === 'amount' ? 'Token amount' : labels[field]}</dt>
+          <dd className={match === false ? 'mismatch' : undefined}>
+            {match === null ? 'Unavailable' : match ? 'Match' : 'Mismatch'}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function Result({ result }) {
+  if (result.fundContinuity) {
+    return (
+      <section className="result">
+        <h3>Transaction sequence · {result.outcome}</h3>
+        {result.reason && <p>{result.reason}</p>}
+        <div>
+          <h4>First transfer · A → B · {result.first.outcome}</h4>
+          <Checks checks={result.first.checks} />
+        </div>
+        <div>
+          <h4>Second transfer · B → C · {result.second.outcome}</h4>
+          <Checks checks={result.second.checks} />
+        </div>
+        <div>
+          <h4>Sequence checks</h4>
+          <Checks checks={result.checks} />
+        </div>
+        <div className="continuity">
+          <h3>Fund continuity · {result.fundContinuity.outcome}</h3>
+          <p>{result.fundContinuity.reason}</p>
+        </div>
+      </section>
+    )
+  }
   return (
     <section className="result">
       <h3>{result.outcome}</h3>
       {result.reason && <p>{result.reason}</p>}
       {!result.reason && result.outcome === 'Insufficient evidence' &&
         <p>Data is pending, unavailable or inconsistent. Try again later.</p>}
-      <dl>
-        {Object.entries(result.checks).map(([field, match]) => (
-          <div key={field}>
-            <dt>{token && field === 'amount' ? 'Token amount' : labels[field]}</dt>
-            <dd className={match === false ? 'mismatch' : undefined}>
-              {match === null ? 'Unavailable' : match ? 'Match' : 'Mismatch'}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {token && <Precision data={result.precision} />}
+      <Checks checks={result.checks} />
+      {'contract' in result.checks && <Precision data={result.precision} />}
     </section>
   )
 }
@@ -98,13 +131,12 @@ export default function App() {
       form.elements.namedItem(first)?.focus()
       return
     }
-    if (twoStep) return
-
     const controller = new AbortController()
     pending.current = controller
     setLoading(true)
     try {
-      const outcome = await lookupDirect(values, controller.signal)
+      const lookup = twoStep ? lookupTwoStep : lookupDirect
+      const outcome = await lookup(values, controller.signal)
       if (controller.signal.aborted) return
       if (outcome.amountError) {
         setErrors({ amount: outcome.amountError })
@@ -134,7 +166,8 @@ export default function App() {
       </header>
       <form noValidate onSubmit={handleSubmit} onChange={resetFeedback}>
         <h2>Transfer claim</h2>
-        <p>All fields are required. {twoStep ? 'Only input validation is available for this transfer type.' : lookupHint}</p>
+        <p>All fields are required. {twoStep ? 'Only the two transaction hashes are sent for lookup.' : lookupHint}</p>
+        {twoStep && <p>Transfer order alone cannot establish that the same funds continued from A through B to C.</p>}
         <section>
           <div className="pair">
             <div>
@@ -178,11 +211,10 @@ export default function App() {
           </div>
         </section>
         <button type="submit" disabled={loading}>
-          {loading ? 'Verifying…' : twoStep ? 'Validate inputs' : 'Verify transfer'}
+          {loading ? 'Verifying…' : twoStep ? 'Verify sequence' : 'Verify transfer'}
         </button>
         <div role="status">
           {errors && Object.keys(errors).length > 0 && 'Correct the highlighted fields and try again.'}
-          {errors && twoStep && Object.keys(errors).length === 0 && 'Inputs are valid. The transfer has not been verified.'}
           {loading && 'Retrieving Ethereum Mainnet data…'}
           {failed && 'Could not retrieve transaction data. Check the backend connection and try again.'}
           {result && <Result result={result} />}

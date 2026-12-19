@@ -275,3 +275,78 @@ On 19 December 2026 the developer confirmed all 12 manual tests and both archive
 **B05 is technically complete.** School approval of Alchemy as an additional archive provider remains pending. Record the school's decision when received. Matching block-end precision cannot exclude temporary changes within the block. B06 has not started.
 
 **AI contribution** — Codex documented the developer's manual results, reran automated tests and the build, and reviewed the B05 changes for staging.
+
+### B06.1 – Transaction order and evidence consistency
+
+- The developer approved B06.1 only for implementation. Added the pure `compareTransactionOrder(first, second)` function for two B02 evidence objects. Check transaction hash format, reuse `usableEvidence` for each linked Mainnet transaction and receipt, and use `sameHex` for case-insensitive identifiers. Duplicate transaction hashes yield null.
+- Compare block heights using BigInt. Different heights require distinct block hashes and strictly increasing UTC timestamps in height order. Equal heights require matching block hashes and timestamps. Only then compare transaction indices using BigInt. Identical positions, missing data and inconsistencies yield null in either direction. Return true for forward order and false only for confirmed reverse order.
+- **Offline pass on Node.js 24.21.0** — From the repository root, `node --check frontend/src/transactionOrder.js` passed. `node --test --test-isolation=none frontend/test/transactionOrder.test.js` passed 30 new tests. `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js` passed all 219 tests (189 existing and 30 new), zero failures or skips. Synthetic cases include both directions, conflicting references, invalid timestamps, leading zeros and adjacent integers above the safe Number range.
+- **Limits** — B02 supplies block membership and timestamp provenance. The helper checks internal consistency independently of the submitted claim. A failed transaction can still have a known position. Order alone establishes neither successful transfers nor continuity of funds. No live lookup or sequence classification was performed.
+- **AI contribution** — Codex implemented the helper and offline tests, ran the checks and documented the decisions. Developer review is next. B06.2 has not started.
+
+### B06.2 – Two-step ETH verification
+
+- The developer reviewed and approved B06.1 and authorised B06.2 only. The pure verifyTwoStepEth function validates the two-step ETH claim, then calls verifyDirectEth for A to B and B to C with separate hashes and amounts and one UTC window. Each direct check binds the transaction and receipt to the corresponding claimed hash before either sequence check runs.
+- Compare the observed first recipient and second sender separately from their individual matches to B. Reuse compareTransactionOrder without sorting. If both records are usable but their block references or times conflict, the sequence is Insufficient evidence and both sequence checks are unavailable. Individual leg results describe each record in isolation.
+- A confirmed mismatch in one leg can contradict the claim when the other record is entirely absent (null or undefined). A supplied but unusable record is handled conservatively as Insufficient evidence. Invalid claims raise TypeError. Fund continuity always has a separate Insufficient evidence assessment because order cannot establish the origin of funds.
+
+| Appendix B offline case | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| T06 – TX1 then TX3 | Supports | Both direct checks passed for 0.1 and 260 ETH. The observed B and order matched | Pass |
+| T07 – TX3 then TX1 with reversed amounts | Contradicts | Reverse order and broken address link. Using TX3's recipient as B also exposed the second sender mismatch | Pass |
+| T08 – Same funds claimed for T06 | Insufficient evidence for continuity | Sequence Supports, continuity Insufficient evidence | Pass |
+
+- **Offline pass on Node.js 24.21.0** — From the root, run `node --check frontend/src/verifyTwoStepEth.js` and `node --test --test-isolation=none frontend/test/verifyTwoStepEth.test.js`. All 31 new tests passed. `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js` passed all 250 tests (219 existing and 31 new), zero failures or skips. Tests include isolated reverse order within one block, one-wei differences, UTC boundaries, failed receipts, wrong references and conflicting positions.
+- **Limitations and AI contribution** — The Appendix B fixtures use synthetic block hashes and indices. Codex implemented the verifier, wrote and ran offline tests and documented results. No live retrieval, backend or UI changes. Developer review is next. B06.3 has not started.
+
+### B06.3 – Sequential evidence retrieval and live integration
+
+- The developer approved B06.2 and authorised B06.3 only. Extracted fetchEvidence for direct and two-step lookups. lookupTwoStep validates before retrieval, requests each hash in claim order through the existing GET /api/transactions/:hash route and passes both responses to verifyTwoStepEth. HTTP 404 yields null for that leg while the other can still be assessed. Network errors and other unsuccessful HTTP responses interrupt retrieval without a verdict. The same abort signal covers both requests, the pause and late responses.
+- **Rate limit observed** — Without a pause, TX1 returned HTTP 200 after three Etherscan calls. The fourth call (TX3 transaction lookup) returned an explicit rate-limit message with provider HTTP 200, translated to local HTTP 502. Added an abortable 1.1-second pause after the first response body. Both sequences then completed with HTTP 200 for all four local lookups. This spacing does not coordinate concurrent clients or guarantee future quota availability. No automatic retries.
+- **Live procedure** — From Node, use the backend environment and start the existing server on an ephemeral loopback port. Resolve the frontend's relative requests against that port. Call lookupTwoStep with Appendix B TX1 (0.1 ETH) then TX3 (260 ETH), using the UTC interval from 10 June 2026 midnight through 2 July midnight exclusive. Inspect the separate continuity result. Wait 1.6 seconds between test runs. Repeat with the references and amounts reversed, using TX3's sender and recipient as A and B and TX1's recipient as C. Both runs fetched fresh Mainnet evidence. TX1 was at block 25286315, index 0x61, 10 June 10:01:23 UTC. TX3 was at block 25435264, index 0xc4, 1 July 04:25:59 UTC.
+
+| Live case | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| T06 – TX1 then TX3 | Supports | Supports, ten individual checks plus address link and order matched | Pass |
+| T07 – TX3 then TX1 | Contradicts | Contradicts, reverse order, broken address link and second sender mismatch | Pass |
+| T08 – Continuity assessed from T06 | Insufficient evidence for continuity | Insufficient evidence for continuity while the sequence remained Supports | Pass |
+
+- **Regression pass** — On Node.js 24.21.0, run `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js` from the root. All 259 tests passed (250 existing and 9 new), zero failures or skips. New cases cover sequential retrieval, validation, HTTP 404 and 502 on either leg, cancellation and late responses.
+- **AI contribution and limits** — Codex extracted the shared HTTP logic, implemented sequential lookup, diagnosed the live rate limit, added tests and recorded the results. The live checks exercised the frontend lookup function and local backend without React or Vite. Browser behaviour remains untested. No backend or UI changes. Developer review is next. B06.4 has not started.
+
+### B06.4 – React integration and test preparation
+
+- The developer approved B06.3 and authorised B06.4. The existing form now calls lookupTwoStep after local validation. All modes share loading, cancellation, stale-response protection and technical error handling. The shared checks list renders five fields per leg plus the observed address link and order. The form explains the continuity limitation before submission and every sequence result shows a separate fund continuity assessment.
+- **Automated pass** — On Node.js 24.21.0 run `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js` from the root. All 260 tests passed (259 existing plus a React rendering test covering all three sequence outcomes), none skipped. `npm --prefix frontend run build` passed with Vite 8.4.2.
+- **Live integration** — Used the [README browser inputs](README.md#verify-a-two-step-eth-sequence-b06) with the frontend lookup functions from Node, Vite's actual proxy and the local backend. Rendered Result using React server rendering. All six initial requests returned HTTP 200. T06 gave Supports with 12 matches. T07 gave Contradicts with nine matches and mismatches for the second sender, address link and order. Direct ETH TX1 and ERC-20 TX2 gave Supports with five and six matches respectively.
+- **T08** — An initial literal heading check missed the rendered text. A second live TX1 and TX3 lookup confirmed the full heading “Fund continuity · Insufficient evidence” and the explanation alongside a supported sequence. The rendering test also checks that the limitation remains for contradictory and unavailable sequences.
+- **AI contribution and limits** — Codex integrated the form, added the rendering test, ran regressions, production build and live checks, and prepared manual instructions. Static rendering does not exercise browser interactions, focus, layout or cancellation in React. All B06 manual browser tests await developer execution. School approval of Alchemy remains pending. B07 has not started.
+
+### B06 – Technical completion and manual browser results
+
+The developer confirmed all 16 browser tests on 19 December 2026 using the [B06 test inputs](README.md#verify-a-two-step-eth-sequence-b06).
+
+| Test | Browser action | Observed result | Status |
+| --- | --- | --- | --- |
+| M01 / T06 | TX1 then TX3 | Supports, all 12 checks matched | Pass |
+| M02 / T07 | Reverse the references and leg details | Contradicts, second sender, address link and order mismatched | Pass |
+| M03 / T08 | Assess continuity for T06 | Insufficient evidence for continuity, sequence still supported | Pass |
+| M04 | First amount 0.100000000000000001 ETH | Contradicts, first amount mismatch | Pass |
+| M05 | Second amount 261 ETH | Contradicts, second amount mismatch | Pass |
+| M06 | Enter A as B | Contradicts, first recipient and second sender differ from the claimed B | Pass |
+| M07 | End at 2026-07-01 04:25:59 UTC | Contradicts, exclusive end excludes TX3 | Pass |
+| M08 | Enter TX1 twice | Local validation rejected duplicate hashes | Pass |
+| M09 | Reverse the dates | Local validation rejected the interval | Pass |
+| M10 | Use an unknown second hash | Insufficient evidence for the sequence | Pass |
+| M11 | Edit after verification | Previous result cleared | Pass |
+| M12 | Edit during retrieval | No stale result appeared | Pass |
+| M13 | Switch to direct mode during retrieval | Pending sequence lookup cancelled | Pass |
+| M14 | Submit with the backend stopped | Technical error without a verdict | Pass |
+| M15 | Direct ETH with TX1 | Supports, five matches | Pass |
+| M16 | Direct ERC-20 with TX2 | Supports, six matches | Pass |
+
+**UI clarification** — After the manual review, Codex changed the sequence result label to **First recipient = second sender** and updated the rendering assertion. The form label **Intermediate address (B)** and the verification logic are unchanged. M06 illustrates why the observed link can match even when both transfers conflict with the claimed B.
+
+**Final regression and AI contribution** — Codex documented the developer's results and reran `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js` and `npm --prefix frontend run build` from the root. All 260 tests passed with no skips. Vite 8.4.2 built the production frontend successfully. The revised wording was checked by automated rendering after the manual tests.
+
+**B06 is technically complete.** Transaction order cannot establish continuity of funds. School approval of Alchemy as the additional archive provider remains pending. B07 has not started.
