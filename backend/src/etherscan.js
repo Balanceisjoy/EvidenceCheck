@@ -48,6 +48,10 @@ async function request(action, params) {
   return result
 }
 
+export function isTokenContract(value) {
+  return typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value)
+}
+
 function checkHash(actual, expected, label = 'transaction hash') {
   if (typeof actual !== 'string' || !/^0x[0-9a-f]{64}$/i.test(actual)) {
     throw new Error(`Missing or invalid ${label}`)

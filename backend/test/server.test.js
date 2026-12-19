@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { after, before, test } from 'node:test'
 import { server } from '../src/server.js'
+import { verifyDirectErc20 } from '../../frontend/src/verifyDirectErc20.js'
+import { log, contract } from '../../frontend/test/tx2Fixture.js'
 
-// Keep real HTTP for the local server. Mock only the outbound Etherscan calls.
+// Keep real HTTP for the local server. Mock outbound provider calls.
 const localFetch = globalThis.fetch
 const hash = '0x' + 'aB'.repeat(32)
 const path = '/api/transactions/' + hash
@@ -33,6 +35,80 @@ after(() => {
 function simulate(t, ...results) {
   return t.mock.method(globalThis, 'fetch', async () => Response.json({ result: results.shift() }))
 }
+
+const tokenPath = path + '?contract=' + contract
+
+test('rejects invalid and ambiguous contract queries before lookup', async t => {
+  const outbound = simulate(t)
+  for (const query of ['', contract.slice(2), contract + 'a', '0x' + 'z'.repeat(40),
+    contract + '&contract=' + contract, contract + '&other=1', contract + '?extra']) {
+    assert.equal((await localFetch(base + path + '?contract=' + query)).status, 400)
+  }
+  assert.equal(outbound.mock.callCount(), 0)
+})
+
+test('returns public receipt logs and unverified metadata without archive configuration', async t => {
+  t.mock.property(process, 'env', { ETHERSCAN_API_KEY: 'test' })
+  const event = { ...log, ...position, transactionHash: hash }
+  const outbound = simulate(t, transaction, { ...receipt, logs: [{ ...event, debug: 'private' }] },
+    block)
+  const response = await localFetch(base + tokenPath)
+  assert.equal(response.status, 200)
+  const data = await response.json()
+  assert.deepEqual(data.receipt.logs, [event])
+  assert.equal(data.token.verified, false)
+  assert.equal(data.token.decimals, null)
+  assert.equal(outbound.mock.callCount(), 3)
+  const result = verifyDirectErc20({
+    type: 'direct', asset: 'ERC-20', contract, hash, amount: '100',
+    sender: '0x' + event.topics[1].slice(-40), recipient: '0x' + event.topics[2].slice(-40),
+    start: '1970-01-01T00:00', end: '1970-01-02T00:00'
+  }, data)
+  assert.equal(result.outcome, 'Insufficient evidence')
+  assert.match(result.reason, /decimals/)
+})
+
+for (const [parent, current, expected] of [
+  [6, 6, 'Supports'], [8, 6, 'Insufficient evidence'],
+  [null, 6, 'Insufficient evidence'], [6, null, 'Insufficient evidence']
+]) {
+  test('endpoint and verifier with precision ' + parent + ' / ' + current, async t => {
+    t.mock.property(process, 'env', {
+      ETHERSCAN_API_KEY: 'test', ETHEREUM_ARCHIVE_RPC_URL: 'https://example.invalid/private-path'
+    })
+    const event = { ...log, ...position, transactionHash: hash }
+    const primary = [transaction, { ...receipt, logs: [event] }, block]
+    const encode = n => n === null ? '0x' : '0x' + n.toString(16).padStart(64, '0')
+    const archive = ['0x1', { ...block, parentHash: '0x' + 'd'.repeat(64) }, encode(parent), encode(current)]
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      if (url.hostname === 'api.etherscan.io') return Response.json({ result: primary.shift() })
+      const { id } = JSON.parse(options.body)
+      return Response.json({ jsonrpc: '2.0', id, result: archive.shift() })
+    })
+    const response = await localFetch(base + tokenPath)
+    assert.equal(response.status, 200)
+    const data = await response.json()
+    assert.ok(!JSON.stringify(data).includes('private-path'))
+    assert.equal(data.token.parentDecimals, parent)
+    assert.equal(data.token.blockDecimals, current)
+    assert.equal(data.token.verified, expected === 'Supports')
+    const result = verifyDirectErc20({
+      type: 'direct', asset: 'ERC-20', contract, hash, amount: '100',
+      sender: '0x' + event.topics[1].slice(-40), recipient: '0x' + event.topics[2].slice(-40),
+      start: '1970-01-01T00:00', end: '1970-01-02T00:00'
+    }, data)
+    assert.equal(result.outcome, expected)
+  })
+}
+
+test('preserves contradictory logs on failed execution and skips metadata', async t => {
+  const logs = [null, { data: '0x' }, log]
+  const outbound = simulate(t, transaction, { ...receipt, status: '0x0', logs }, block)
+  const data = await (await localFetch(base + tokenPath)).json()
+  assert.deepEqual(data.receipt.logs, logs)
+  assert.equal(data.token, undefined)
+  assert.equal(outbound.mock.callCount(), 3)
+})
 
 test('health and unrelated routes do not call Etherscan', async t => {
   const outbound = simulate(t)

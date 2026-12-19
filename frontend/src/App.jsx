@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { validateClaim } from './validation.js'
-import { verifyDirectEth } from './verifyDirectEth.js'
+import { lookupDirect } from './lookupDirect.js'
 import './App.css'
 
 function Field({ name, label, errors, ...props }) {
@@ -16,6 +16,7 @@ function Field({ name, label, errors, ...props }) {
 }
 
 const labels = {
+  contract: 'Token contract',
   sender: 'Sender',
   recipient: 'Recipient',
   amount: 'ETH amount',
@@ -23,22 +24,39 @@ const labels = {
   timeWindow: 'UTC time window'
 }
 
+function Precision({ data }) {
+  if (!data) return <p>Historical token precision unavailable.</p>
+  return (
+    <div>
+      <h3>Historical token decimals</h3>
+      <p>Source: {data.source}</p>
+      {data.verified
+        ? <p>{data.decimals} decimals at the end of both blocks {Number(data.parentBlockNumber)} and {Number(data.blockNumber)}.</p>
+        : <p>{data.reason || 'Historical precision unavailable.'}</p>}
+      {data.limitation && <p>{data.limitation}</p>}
+    </div>
+  )
+}
+
 function Result({ result }) {
+  const token = 'contract' in result.checks
   return (
     <section className="result">
       <h3>{result.outcome}</h3>
-      {result.outcome === 'Insufficient evidence' &&
+      {result.reason && <p>{result.reason}</p>}
+      {!result.reason && result.outcome === 'Insufficient evidence' &&
         <p>Data is pending, unavailable or inconsistent. Try again later.</p>}
       <dl>
         {Object.entries(result.checks).map(([field, match]) => (
           <div key={field}>
-            <dt>{labels[field]}</dt>
+            <dt>{token && field === 'amount' ? 'Token amount' : labels[field]}</dt>
             <dd className={match === false ? 'mismatch' : undefined}>
               {match === null ? 'Unavailable' : match ? 'Match' : 'Mismatch'}
             </dd>
           </div>
         ))}
       </dl>
+      {token && <Precision data={result.precision} />}
     </section>
   )
 }
@@ -54,7 +72,9 @@ export default function App() {
   const twoStep = type === 'twoStep'
   const token = !twoStep && asset === 'ERC-20'
 
-  const directEth = !twoStep && !token
+  const lookupHint = token
+    ? 'Only the transaction hash and token contract address are sent for lookup.'
+    : 'Only the transaction hash is sent for lookup.'
 
   function resetFeedback() {
     pending.current?.abort()
@@ -68,25 +88,30 @@ export default function App() {
   async function handleSubmit(event) {
     event.preventDefault()
     resetFeedback()
-    const values = Object.fromEntries(new FormData(event.currentTarget))
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form))
     if (twoStep) values.asset = 'ETH'
     const issues = validateClaim(values)
     setErrors(issues)
     const first = Object.keys(issues)[0]
     if (first) {
-      event.currentTarget.elements.namedItem(first)?.focus()
+      form.elements.namedItem(first)?.focus()
       return
     }
-    if (!directEth) return
+    if (twoStep) return
 
     const controller = new AbortController()
     pending.current = controller
     setLoading(true)
     try {
-      const response = await fetch('/api/transactions/' + values.hash, { signal: controller.signal })
-      if (!response.ok && response.status !== 404) throw new Error('Lookup failed')
-      const evidence = response.status === 404 ? null : await response.json()
-      if (!controller.signal.aborted) setResult(verifyDirectEth(values, evidence))
+      const outcome = await lookupDirect(values, controller.signal)
+      if (controller.signal.aborted) return
+      if (outcome.amountError) {
+        setErrors({ amount: outcome.amountError })
+        form.elements.namedItem('amount').focus()
+      } else {
+        setResult(outcome)
+      }
     } catch {
       if (!controller.signal.aborted) setFailed(true)
     } finally {
@@ -109,9 +134,7 @@ export default function App() {
       </header>
       <form noValidate onSubmit={handleSubmit} onChange={resetFeedback}>
         <h2>Transfer claim</h2>
-        <p>All fields are required. {directEth
-          ? 'Only the transaction hash is sent for lookup.'
-          : 'Only input validation is available for this transfer type.'}</p>
+        <p>All fields are required. {twoStep ? 'Only input validation is available for this transfer type.' : lookupHint}</p>
         <section>
           <div className="pair">
             <div>
@@ -155,11 +178,11 @@ export default function App() {
           </div>
         </section>
         <button type="submit" disabled={loading}>
-          {loading ? 'Verifying…' : directEth ? 'Verify transfer' : 'Validate inputs'}
+          {loading ? 'Verifying…' : twoStep ? 'Validate inputs' : 'Verify transfer'}
         </button>
         <div role="status">
           {errors && Object.keys(errors).length > 0 && 'Correct the highlighted fields and try again.'}
-          {errors && !directEth && Object.keys(errors).length === 0 && 'Inputs are valid. The transfer has not been verified.'}
+          {errors && twoStep && Object.keys(errors).length === 0 && 'Inputs are valid. The transfer has not been verified.'}
           {loading && 'Retrieving Ethereum Mainnet data…'}
           {failed && 'Could not retrieve transaction data. Check the backend connection and try again.'}
           {result && <Result result={result} />}

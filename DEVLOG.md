@@ -178,3 +178,100 @@ The project developer confirmed that all manual browser tests passed. The [brows
 **B04 completed on 18 December 2026.** Codex recorded the developer's browser results and reran all 82 automated tests successfully. Browser interactions remain manually tested. Verification covers top-level direct ETH transfers only.
 
 **Next step** — B05 awaits separate approval and has not started.
+
+### B05.1 – ERC-20 Transfer log decoding
+
+- The developer approved B05.1 only. Added the pure `decodeTransferLogs(logs, contract)` function and offline tests without new dependencies. Backend and UI remain unchanged.
+- Validate the requested contract before decoding. Compare emitter and Transfer signature case-insensitively. Require three topics, zero-padded indexed addresses and one 32-byte unsigned value. Convert the value through BigInt to an exact decimal string in base units. No token precision is assumed.
+- Keep each result at its input position. Decoded transfers retain the emitter, parties, amount, transaction and block hashes, block number, transaction index and log index. A different valid emitter or event signature is unrelated. Missing or malformed entries mark the collection incomplete even alongside valid transfers. Removed logs are flagged as unusable. Missing and malformed collections differ from an empty array.
+- **Offline checks passed on Node.js 24.21.0** — From the repository root, run `node --check frontend/src/erc20Transfer.js` and `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js`. All 106 tests passed (24 new and 82 existing), with no failures or skips. Tests include zero, maximum uint256, malformed evidence and mixed logs. The reconstructed Appendix B TX2 log yielded the stated parties and 100000000 base units. Its block hash and indices are synthetic.
+- **Limitations** — Collection status describes decoding only. Identifier formats are checked without comparing them to a parent receipt. No live lookup, event selection, aggregation, decimal lookup or claim classification was performed. T02 remains open.
+- **AI contribution** — Codex implemented the decoder and tests, ran the checks and documented the results. Developer review is pending. B05.2 has not started.
+
+### B05.2 – Direct ERC-20 verification with supplied evidence
+
+- The developer approved B05.1 and authorised B05.2 only. Added the pure `verifyDirectErc20(claim, evidence)` function. Extracted shared B04 evidence, UTC and exact amount helpers into `directEvidence.js`. ETH still uses 18 decimals. Both ERC-20 test suites now use the same reconstructed TX2 fixture.
+- Reuse B05.1 to decode the receipt. Check every log against the linked Mainnet transaction and receipt by transaction hash, block hash, block number and transaction index. Reject removed logs and duplicate numeric log indices across the entire receipt. Missing, malformed or conflicting evidence yields Insufficient evidence with a reason.
+- Select a sole candidate from the specified contract, otherwise narrow by both parties and then exact amount. Return the selected event with its identifiers and six checks. Never sum events. Missing or ambiguous candidates yield Insufficient evidence. A linked failed receipt contradicts successful execution without requiring decimals. Retained logs conflict with a failed receipt and prevent that conclusion.
+- **Precision** — Require `evidence.token` with matching contract and blockHash, integer decimals (0–255), a nonblank source and verified set to true. Use BigInt for exact comparisons. Insignificant trailing zeros are accepted. Excess nonzero precision raises RangeError without rounding. Invalid claims raise TypeError.
+- **Offline pass on Node.js 24.21.0** — From the repository root, run `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js`. All 153 tests passed (47 new, 106 existing), none skipped. Appendix B TX2 with six decimals gave Supports and six matches for T02 offline. Tests include a synthetic outer sender, adjacent large integers, UTC boundaries, duplicate identifiers, conflicting receipts and multiple events.
+- **Limitations** — The caller must establish the provenance and historical validity of token precision. The verifier checks the supplied metadata and cannot independently authenticate its source. A latest-only lookup does not establish historical precision. The TX2 block hash and indices remain synthetic. Live T02 and browser verification remain open.
+- **AI contribution** — Codex extracted the shared helpers, implemented the verifier, shared the fixture, wrote and ran tests and documented results. Developer review is next. Backend and UI are unchanged. B05.3 has not started.
+
+### B05.3 – ERC-20 receipt logs and decimal provenance
+
+- The developer approved B05.2 and authorised B05.3. The existing ETH route retains its original three calls and response. For ERC-20 append `?contract=<20-byte address>` to `GET /api/transactions/:hash`. Reject invalid or repeated parameters before lookup. Forward only public log fields, keeping all positions for B05.1 and B05.2. Skip precision lookup for failed execution. The key stays in the backend.
+- On success call Mainnet Etherscan V2 eth_call with the contract, selector `0x313ce567` and tag `latest`. Record source, tag and verified=false without binding current metadata to a historical block. Decode only a 32-byte ABI uint8. Empty, invalid or null values and explicit code 3 execution reverts yield null decimals. Provider failures remain technical errors.
+- **Historical investigation** — [Etherscan eth_call](https://docs.etherscan.io/api-reference/endpoint/ethcall) documents latest only. Live calls with TX2 block 0x185750e, control block 0x1 and latest all returned 6. The block tag cannot establish historical state. [ERC-20 transfers](https://docs.etherscan.io/api-reference/endpoint/tokentx) returned one matching row with tokenDecimal 6 when filtered by token sender, USDC contract and startblock=endblock=25523470, then matched by hash, parties and raw amount. The documentation gives no guarantee that precision reflects execution-time state. These probes are separate from routine retrieval.
+- **Live TX2 retrieval passed, T02 remains open** — With backend configuration loaded, start the backend and request the route above with the Appendix B TX2 hash and contract. Pass the JSON unchanged to verifyDirectErc20 with the Appendix B parties, 100 tokens and the UTC day of 13 July 2026. Initial sandbox network access failed. With network access the fourth call hit a rate limit (HTTP 502 from the local route). Waiting 1.1 seconds after the third response yielded HTTP 200. This delay does not coordinate concurrent requests.
+- Observed successful execution at 2026-07-13T11:40:47.000Z in block 25523470, hash `0xbbaa6fef8446a82268f9817b37712dac14b19d5919cc12e7d39ea0d25878637e`, transaction index 0x22a and log index 0x317. One Transfer matched the expected contract, sender, recipient and 100000000 base units. Latest decimals were 6. Live classification was **Insufficient evidence** because historical precision was unverified. Appendix B expects Supports. No fixture override was applied.
+- **Regression pass** — On Node.js 24.21.0 run `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js` from the root. All 158 tests passed (153 previous, 5 new), none skipped. Covered contract validation, ETH compatibility, log projection, latest-only classification, failed execution, ABI boundaries, reverts and rate limits.
+- **AI contribution and next step** — Codex investigated API guarantees, implemented retrieval, ran offline and live checks and documented results. Review whether independently documented, contract- and block-specific precision can be supplied as reviewed evidence under the project plan. Otherwise retain Insufficient evidence. No UI changes or B05.4 work.
+
+### B05.3 – Optional Archive RPC extension
+
+- **Approved technical deviation** — The original plan names Etherscan V2 for Mainnet retrieval. The developer approved an optional second provider exclusively for historical ERC-20 precision and accepted block-end evidence subject to matching parent and referenced states. Etherscan remains primary for transactions, receipts, logs and block times. The archive path replaces the previous latest lookup and delay. No SDK, new npm dependency or UI change.
+- Configure the backend-only HTTPS endpoint via `ETHEREUM_ARCHIVE_RPC_URL` as described in [README](README.md#optional-historical-erc-20-precision-b05-backend). Never store the URL in evidence. Record a public source label, method, chain ID, both heights, hashes and observed values when available. Generic transport errors exclude provider messages and URLs.
+- Cross-check Mainnet, block height, hash and transaction position. Read the parent hash from the matched archive header. Call decimals() at both hashes with [EIP-1898](https://eips.ethereum.org/EIPS/eip-1898) canonical selectors. Only equal, valid uint8 values establish historical block precision. Missing configuration, inconsistent references, unavailable values or disagreement leave decimals null and verified false. B05.2 then returns Insufficient evidence for a successful transfer. No latest fallback. Technical provider failures remain separate.
+- **Limitations** — Matching boundary values cannot exclude temporary changes within a block or prove the exact execution-time state. The provider must honor historical selectors. This does not independently prove state or finality. A token first deployed in the referenced block may lack a parent value.
+- **Offline pass on Node.js 24.21.0** — From the root run `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js`. All 184 tests passed, zero skipped. Replaced obsolete latest-only tests with historical RPC and endpoint tests covering canonical selectors, wrong chain and block, ABI limits, missing or different values, no fallback, credential redaction and verifier outcomes. ETH regressions passed.
+- **Live tests pending** — No archive URL was configured in the process or local backend environment file. After configuration repeat TX2, check that block 1 cannot return valid USDC precision and reject a deliberately mismatched reference. The earlier Etherscan-only live result does not validate this extension. T02 remains open.
+- **AI contribution** — Codex implemented the archive client and endpoint integration, updated tests and setup documentation, checked configuration presence without printing credentials and ran the offline suite. Developer review and live checks remain. B05.4 has not started.
+
+## 2026-12-19
+
+### B05.3 – Live archive checks and T02
+
+The sandbox attempt returned HTTP 502 locally and could not complete the block 1 control. With network access, all three checks passed. Etherscan supplied the Mainnet transaction, receipt, logs and block time. Alchemy supplied the archive cross-checks and historical precision. No latest-state fallback was used.
+
+| Test | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| Appendix B T02, TX2, 100 USDC on 13 July 2026 UTC | Supports | HTTP 200. One Transfer of 100000000 base units at 11:40:47 UTC. Contract, sender, recipient, amount, execution and time window all matched. Supports | Pass |
+| Mainnet block 1, same USDC decimals() selector | No usable precision | Direct canonical block-hash eth_call returned empty data (`0x`), distinct from an encoded zero | Pass |
+| TX2 with only the transaction's block hash replaced by 32 zero bytes in memory | Reject before decimals lookup | The archive helper returned verified=false after chain and block checks. No eth_call was issued for this control | Pass |
+
+For T02, run the README TX2 endpoint with both providers configured and pass the response unchanged to verifyDirectErc20 with the Appendix B parties and the UTC day ending at 14 July 00:00 exclusive. The live run used the local Node server on an ephemeral loopback port. Transaction index 0x22a and log index 0x317 matched the earlier retrieval. Both canonical block-hash calls returned 6, so the backend marked block-state precision verified.
+
+- Parent block 25523469 — `0xe92dfa86cc7536658031bc3864b590aad24038feb9b681c79125d2bcb224c295`
+- TX2 block 25523470 — `0xbbaa6fef8446a82268f9817b37712dac14b19d5919cc12e7d39ea0d25878637e`
+- Control block 1 — `0x88e96d4537bea4d9c05d12549907b32561d3bf31f45aae734cdc119f13406cb6`
+
+**Approval and limits** — The developer approved the archive extension. School approval of the deviation from the original Etherscan-only retrieval plan remains pending. Equal block-end values cannot exclude temporary changes within the block. T02 passed through the backend and verifier. Browser integration remains untested and B05.4 has not started.
+
+**AI contribution** — Codex ran the live retrieval, verifier and negative controls and recorded the results. Only DEVLOG.md was changed for this review.
+
+### B05.4 - Direct ERC-20 form integration
+
+- The developer approved B05.3 technically and authorised B05.4. School approval of the archive provider remains pending. Direct ERC-20 sends the hash and contract through the existing proxy. The form shows six checks, the precision source, both block heights and the block-end limitation when available. ETH retains five checks. Two-step ETH remains validation-only.
+- Shared lookup code passes the abort signal and rejects late responses. Editing clears prior feedback. With verified precision, excess nonzero digits produce an amount error before event selection, even without a matching event. The form focuses that field. Provider errors remain separate.
+- **Regression pass** - On Node.js 24.21.0 run `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js` from the root. All 189 tests passed, zero skipped. Five new tests cover request fields and metadata, precision feedback, ETH, HTTP 404 versus 502 and cancellation. The production build passed with Vite 8.4.2 using `npm run build` in frontend/.
+- **Live T02 pass** - Called the form's lookupDirect function from Node through Vite, the local backend, Etherscan and Alchemy using the [TX2 browser inputs](README.md#verify-direct-erc-20-in-the-browser-b05). HTTP 200, Supports, six matches. Both block boundaries returned six decimals and the response included the historical limitation. Replaying the same live response with 100.000001 gave Contradicts. With 100.0000001 the function returned an amount validation error.
+- **Limitations and next steps** - The integration test bypassed React events and browser rendering. Manual checks of display, focus, cancellation, errors and transfer modes remain open. No B06 work.
+- **AI contribution** - Codex integrated the form, added lookup regression tests, ran the automated suite, build and live integration, and documented results and manual checks.
+
+### B05 – Technical completion and manual browser review
+
+On 19 December 2026 the developer confirmed all 12 manual tests and both archive configuration checks. Use the [TX2 baseline](README.md#verify-direct-erc-20-in-the-browser-b05) and restore the original inputs between variations.
+
+| Test | Browser action | Observed result | Status |
+| --- | --- | --- | --- |
+| M01 / T02 | Verify TX2 with 100 USDC | Supports, six matches. Alchemy, both six-decimal block states and the limitation were displayed | Pass |
+| M02 | Enter 101 USDC | Contradicts, amount mismatch only | Pass |
+| M03 | Enter 100.000001 USDC | Contradicts, one base unit above the transfer | Pass |
+| M04 | Enter 100.0000001 USDC | Precision error at the amount field, no verdict or technical error | Pass |
+| M05 | Copy the sender into the recipient field | Contradicts, recipient mismatch | Pass |
+| M06 | Move the window to 14–15 July 2026 UTC | Contradicts, time window mismatch | Pass |
+| M07 | Shorten the token contract address | Local validation blocked lookup | Pass |
+| M08 | Edit a field after verification | Previous result cleared | Pass |
+| M09 | Edit during retrieval | No stale result appeared | Pass |
+| M10 | Stop the backend and submit | Technical error without a verdict | Pass |
+| M11 | Repeat TX1 for direct ETH | Supports, five matches | Pass |
+| M12 | Select two-step ETH | Only Validate inputs was available | Pass |
+| Archive RPC unavailable | Restart without archive configuration and verify TX2 | Insufficient evidence, historical precision unavailable | Pass |
+| Configuration restored | Restore the normal backend configuration and repeat TX2 | Supports again | Pass |
+
+**Final regression pass** — On Node.js 24.21.0, `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js` passed all 189 tests with zero failures or skips. From the repository root, `npm --prefix frontend run build` passed with Vite 8.4.2.
+
+**B05 is technically complete.** School approval of Alchemy as an additional archive provider remains pending. Record the school's decision when received. Matching block-end precision cannot exclude temporary changes within the block. B06 has not started.
+
+**AI contribution** — Codex documented the developer's manual results, reran automated tests and the build, and reviewed the B05 changes for staging.

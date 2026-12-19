@@ -2,7 +2,7 @@
 
 ## Project overview
 
-EvidenceCheck is a blockchain development degree project. The local web application checks direct Ethereum Mainnet ETH transfers against public transaction data. ERC-20 and two-step transfers currently support input validation only.
+EvidenceCheck is a blockchain development degree project. The local web application checks direct ETH and ERC-20 transfers on Ethereum Mainnet against public transaction data. Two-step transfers currently support input validation only.
 
 ## Purpose
 
@@ -14,7 +14,7 @@ The project is intended for investigators, blockchain analysts and digital evide
 
 ## Supported claim types
 
-- **Direct ETH or ERC-20 transfer.** One manually supplied transaction hash. The planned checks cover the sender, recipient, asset, exact amount, successful execution and UTC time window. ERC-20 verification will use the specified token contract's Transfer event.
+- **Direct ETH or ERC-20 transfer.** One manually supplied transaction hash. The checks cover the sender, recipient, asset, exact amount, successful execution and UTC time window. ERC-20 verification uses a single event from the specified token contract.
 - **Two-step ETH transfer.** Two distinct manually supplied transaction hashes. The planned checks cover two successful transfers (A → B and B → C), the shared address, each amount, the UTC time window and transaction order.
 
 ## Verification outcomes
@@ -31,14 +31,14 @@ Sepolia report registration and integrity verification are mandatory project fea
 
 ## Planned technology stack
 
-| Area | Planned technologies |
-| --- | --- |
-| Web interface | React and JavaScript |
-| Mainnet evidence | Node.js and Etherscan API V2 |
-| Report hashing | RFC 8785 canonical JSON, UTF-8 and Keccak-256 using Ethers.js |
-| Registry and testing | Solidity and Hardhat |
-| Testnet registration | MetaMask and Ethereum Sepolia |
-| Version control | GitHub |
+| Area                 | Planned technologies                                                       |
+| -------------------- | -------------------------------------------------------------------------- |
+| Web interface        | React and JavaScript                                                       |
+| Mainnet evidence     | Node.js and Etherscan API V2 with optional archive RPC for token precision |
+| Report hashing       | RFC 8785 canonical JSON, UTF-8 and Keccak-256 using Ethers.js              |
+| Registry and testing | Solidity and Hardhat                                                       |
+| Testnet registration | MetaMask and Ethereum Sepolia                                              |
+| Version control      | GitHub                                                                     |
 
 ## Run the frontend locally
 
@@ -56,17 +56,17 @@ To check the production build, run `npm run build` from `frontend/`. Vite writes
 
 ## Validate claim inputs (B03)
 
-Select the transfer type and fill in all visible fields. **Verify transfer** validates a direct ETH claim locally before requesting data. **Validate inputs** checks ERC-20 and two-step inputs locally without a blockchain request.
+Select the transfer type and fill in all visible fields. **Verify transfer** validates direct ETH and ERC-20 claims locally before requesting data. **Validate inputs** checks two-step inputs locally without a blockchain request.
 
-| Selection | Required transfer details |
-| --- | --- |
-| Direct ETH | Sender, recipient, transaction hash and ETH amount |
-| Direct ERC-20 | Sender, recipient, token contract address, transaction hash and token amount |
-| Two-step ETH | Sender A, shared address B, recipient C, distinct hashes and separate ETH amounts for A → B and B → C |
+| Selection     | Required transfer details                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------------------- |
+| Direct ETH    | Sender, recipient, transaction hash and ETH amount                                                    |
+| Direct ERC-20 | Sender, recipient, token contract address, transaction hash and token amount                          |
+| Two-step ETH  | Sender A, shared address B, recipient C, distinct hashes and separate ETH amounts for A → B and B → C |
 
 Use `0x` followed by 40 hexadecimal characters for addresses and 64 for hashes. Address validation checks format only. Hash comparison ignores letter case. A and C may be the same.
 
-Enter positive amounts as decimal text with a point when needed. No rounding or floating-point conversion occurs. ETH accepts up to 18 decimal places. Token-specific precision requires known contract decimals in B05.
+Enter positive amounts as decimal text with a point when needed. No rounding or floating-point conversion occurs. ETH accepts up to 18 decimal places. Once historical token precision is known, excess nonzero digits produce an amount error. Extra trailing zeros are allowed for tokens.
 
 Enter both times directly in UTC, to the second. The start is included and the end is excluded. Both transfers use the same window. For TX1 in Appendix B use 10 June 2026 00:00 through 11 June 2026 00:00 UTC. To try the T10 validation cases, shorten the hash or reverse the dates and submit again.
 
@@ -86,7 +86,7 @@ Open [the health endpoint](http://127.0.0.1:3001/health) in a browser. The serve
 With Node.js 24.21.0 and npm 11.19.0, `GET /health` returned HTTP 200 with `Content-Type: application/json` and the following body.
 
 ```json
-{"status":"ok"}
+{ "status": "ok" }
 ```
 
 This check confirms that the local server responds. It makes no blockchain requests.
@@ -147,19 +147,67 @@ Configure the backend key as described above before starting or restarting `npm 
 
 Select **Direct transfer** and **ETH**, then enter TX1 from Appendix B.
 
-| Field | Value |
-| --- | --- |
-| Sender | `0x4e5bc1CD2C421ECfef65395b3237F90A97178c55` |
-| Recipient | `0xd97107064B8c7520aaE6c6e6CA75bb2aa73B670D` |
+| Field            | Value                                                                |
+| ---------------- | -------------------------------------------------------------------- |
+| Sender           | `0x4e5bc1CD2C421ECfef65395b3237F90A97178c55`                         |
+| Recipient        | `0xd97107064B8c7520aaE6c6e6CA75bb2aa73B670D`                         |
 | Transaction hash | `0xb34bbd6f3b174394e2e3aee3e441270da85482a38c82ba6ed4f69364fa649c11` |
-| Amount | `0.1` |
-| UTC window | 2026-06-10 00:00:00 to 2026-06-11 00:00:00 |
+| Amount           | `0.1`                                                                |
+| UTC window       | 2026-06-10 00:00:00 to 2026-06-11 00:00:00                           |
 
 Choose **Verify transfer**. Expect a loading message followed by **Supports** and five matches. The verifier compares the top-level sender, recipient, exact value in wei, successful receipt status and UTC block time. It excludes internal transfers. Confirmed contract creation contradicts a claimed direct recipient.
 
 Repeat with one change at a time, restoring TX1 between attempts. Expect **Contradicts** for 5 ETH (amount), the sender copied into the recipient field (recipient), or a UTC window from 11 to 12 June at midnight (time window).
 
 Editing any field clears feedback and cancels the browser request. Try editing while a lookup is pending and check that no old result appears. Invalid input should produce no lookup. Pending or unavailable data (HTTP 404) and unusable evidence yield **Insufficient evidence**. Technical failures such as HTTP 502 show a retry message without a verdict. Stop the backend to test connection failure.
+
+## Optional historical ERC-20 precision (B05 backend)
+
+Etherscan remains the primary source for Mainnet transactions, receipts, logs and block times. The developer-approved extension adds a second provider only to establish historical token precision. School approval of this deviation is pending.
+
+1. Obtain an Ethereum Mainnet HTTPS endpoint from an archive provider such as Alchemy. It must support historical `eth_call` with [EIP-1898](https://eips.ethereum.org/EIPS/eip-1898) block hashes and `requireCanonical: true`.
+2. Set `ETHEREUM_ARCHIVE_RPC_URL` in the backend process or add it to the existing ignored `backend/.env` file alongside the Etherscan key. Use the complete endpoint URL. Treat it as a secret. Keep it out of source control, browser configuration, shell history, screenshots and synced folders.
+3. Restart the backend with `npm start` from `backend/`. For a live TX2 check, open [the local TX2 evidence endpoint](http://127.0.0.1:3001/api/transactions/0x7cf858b6350d6b9eae281dfb84da0f880f3671b4af36d06b4887055530dd67d5?contract=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48). This returns evidence for the verifier. Inspect `token.parentDecimals`, `token.blockDecimals`, both block references and `token.verified`. Appendix B suggests 6 at both boundaries. This expectation is not used by the backend.
+
+The backend checks chain ID 1, the block number and hash and the transaction's position against Etherscan. It calls `decimals()` at the canonical parent and referenced block hashes. Only equal ABI uint8 results qualify. Missing configuration, unavailable historical state or different values leave precision unverified. There is no latest-state fallback. Transport and authentication failures return a generic HTTP 502.
+
+Matching block-end states cannot rule out changes that occurred and reversed inside the block. The check relies on the RPC provider honoring both hash selectors. It does not replay the transaction or establish finality.
+
+## Verify direct ERC-20 in the browser (B05)
+
+Start the configured backend and Vite as described under B04. Select **Direct transfer** and **ERC-20**. Only the transaction hash and token contract address are sent for lookup. Use Appendix B TX2 for T02.
+
+| Field                  | Value                                                              |
+| ---------------------- | ------------------------------------------------------------------ |
+| Token contract address | 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48                         |
+| Sender                 | 0x68d56baEC4934775797599d435b5C2548D10C711                         |
+| Recipient              | 0xFa7C7Aac05b98bbbF552e0086e63378Fe603ED0D                         |
+| Transaction hash       | 0x7cf858b6350d6b9eae281dfb84da0f880f3671b4af36d06b4887055530dd67d5 |
+| Amount in tokens       | 100                                                                |
+| UTC window             | 2026-07-13 00:00:00 to 2026-07-14 00:00:00                         |
+
+Choose **Verify transfer**. Expect **Supports** with six matches, Alchemy as the configured source, six decimals at blocks 25523469 and 25523470 and the block-state limitation. Restore TX2 before each variation.
+
+### B05 manual browser results
+
+The project developer confirmed all 12 browser tests and both configuration checks on 19 December 2026.
+
+| Test | Browser action | Observed result | Status |
+| --- | --- | --- | --- |
+| M01 / T02 | Verify TX2 with 100 USDC | Supports, six matches. Alchemy, both six-decimal block states and the limitation were displayed | Pass |
+| M02 | Enter 101 USDC | Contradicts, amount mismatch only | Pass |
+| M03 | Enter 100.000001 USDC | Contradicts, one base unit above the transfer | Pass |
+| M04 | Enter 100.0000001 USDC | Precision error at the amount field, no verdict or technical error | Pass |
+| M05 | Copy the sender into the recipient field | Contradicts, recipient mismatch | Pass |
+| M06 | Move the window to 14–15 July 2026 UTC | Contradicts, time window mismatch | Pass |
+| M07 | Shorten the token contract address | Local validation blocked lookup | Pass |
+| M08 | Edit a field after verification | Previous result cleared | Pass |
+| M09 | Edit during retrieval | No stale result appeared | Pass |
+| M10 | Stop the backend and submit | Technical error without a verdict | Pass |
+| M11 | Repeat TX1 for direct ETH | Supports, five matches | Pass |
+| M12 | Select two-step ETH | Only Validate inputs was available | Pass |
+| Archive RPC unavailable | Restart without archive configuration and verify TX2 | Insufficient evidence, historical precision unavailable | Pass |
+| Configuration restored | Restore the normal backend configuration and repeat TX2 | Supports again | Pass |
 
 ## Current development status
 
@@ -168,3 +216,5 @@ Editing any field clears feedback and cancels the browser request. Try editing w
 **B03 – Input and validation is complete.** All 10 automated validation tests, the production build and the developer's six manual browser checks passed.
 
 **B04 – Direct ETH verification is complete.** All 82 automated tests and the frontend build passed. The developer confirmed that all manual browser checks passed, including T01, T03–T05, T09, T10, technical errors, transfer type restrictions and stale results. See the [development log](DEVLOG.md) for results, limitations and Codex contributions.
+
+**B05 – Direct ERC-20 verification is technically complete.** The live TX2 integration, manual browser checks, 189 automated tests and production build passed. School approval of Alchemy as the additional archive provider remains pending.
