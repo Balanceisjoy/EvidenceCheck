@@ -18,12 +18,78 @@ const transaction = {
   ...position, chainId: '0x1', hash: claim.hash, from: '0x' + '1'.repeat(40), to: contract, value: '0x0'
 }
 const receipt = { ...position, transactionHash: claim.hash, status: '0x1', logs: [log] }
-const token = { contract, blockHash: log.blockHash, decimals: 6, source: 'Appendix B TX2', verified: true }
+const token = {
+  contract, blockHash: log.blockHash, source: 'Appendix B TX2', verified: true,
+  decimals: 6, parentDecimals: 6, blockDecimals: 6
+}
 const evidence = { transaction, receipt, timestamp: '2026-07-13T11:40:47.000Z', token }
 const matches = { contract: true, sender: true, recipient: true, amount: true, execution: true, timeWindow: true }
 const second = { ...log, logIndex: '0x1a' }
 const other = { ...second, topics: [topics[0], topics[2], topics[1]] }
 const failed = { ...receipt, status: '0x0', logs: [] }
+
+test('T02 lookup preserves only the selected Transfer and public archive fields', async t => {
+  const precision = {
+    ...token, source: 'Alchemy Ethereum Archive RPC', chainId: '0x1', method: 'eth_call',
+    stateReference: 'endOfBlock', blockNumber: log.blockNumber,
+    parentBlockNumber: '0x185750d', parentBlockHash: '0x' + 'd'.repeat(64),
+    limitation: 'Matching block-end values cannot exclude changes during transaction execution.'
+  }
+  const data = withLogs(other, { ...log, debug: 'private' })
+  data.token = { ...precision, url: 'private' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json(data))
+  const result = await lookupDirect(claim, new AbortController().signal)
+  assert.equal(result.outcome, 'Supports')
+  assert.deepEqual(result.precision, precision)
+  assert.deepEqual(result.claim, claim)
+  assert.ok(result.limitations.includes(precision.limitation))
+  assert.equal(result.event.logIndex, log.logIndex)
+  assert.equal(result.event.transactionHash, result.reference.transactionHash)
+  assert.equal(result.event.blockHash, result.reference.blockHash)
+  assert.equal(result.event.transactionIndex, result.reference.transactionIndex)
+  assert.equal(result.observations.sender.observed, claim.sender.toLowerCase())
+  assert.equal(result.observations.recipient.observed, claim.recipient.toLowerCase())
+  assert.deepEqual(result.observations.amount, { claimed: '100000000', observed: '100000000' })
+  assert.ok(!JSON.stringify(result).includes('private'))
+  assert.deepEqual(result, await lookupDirect(claim, new AbortController().signal))
+})
+
+test('unverified precision leaves the claimed token text but no base units or event', async t => {
+  const data = { ...evidence, token: { ...token, parentDecimals: 8, source: 'https://example.invalid/private' } }
+  t.mock.method(globalThis, 'fetch', async () => Response.json(data))
+  const result = await lookupDirect(claim, new AbortController().signal)
+  assert.equal(result.outcome, 'Insufficient evidence')
+  assert.equal(result.claim.amount, '100')
+  assert.equal(result.reference.transactionHash, claim.hash)
+  assert.equal(result.precision.verified, false)
+  assert.equal(result.decimals, null)
+  assert.deepEqual(result.observations.amount, { claimed: null, observed: null })
+  assert.equal(result.event, undefined)
+  assert.equal(result.reason, result.reasons[0].message)
+  assert.ok(!JSON.stringify(result).includes('private'))
+})
+
+test('failed ERC-20 execution never borrows the outer transaction parties or amount', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ...evidence, receipt: failed }))
+  const result = await lookupDirect(claim, new AbortController().signal)
+  assert.equal(result.outcome, 'Contradicts')
+  assert.equal(result.reasons[0].code, 'EXECUTION_FAILED')
+  assert.equal(result.reference.receiptStatus, '0x0')
+  assert.equal(result.observations.execution.observed, false)
+  assert.equal(result.precision, null)
+  for (const field of ['sender', 'recipient', 'amount', 'contract']) {
+    assert.equal(result.observations[field].observed, null)
+  }
+})
+
+test('ambiguous events retain verified precision without selecting an event', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(withLogs(log, second)))
+  const result = await lookupDirect(claim, new AbortController().signal)
+  assert.equal(result.outcome, 'Insufficient evidence')
+  assert.equal(result.precision.verified, true)
+  assert.equal(result.event, undefined)
+  assert.deepEqual(result.observations.amount, { claimed: '100000000', observed: null })
+})
 
 test('form lookup sends only the hash and contract and keeps precision metadata', async t => {
   const signal = new AbortController().signal
@@ -121,7 +187,7 @@ for (const decimals of [0, 8, 18, 255]) {
     const amount = decimals ? digits.slice(0, -decimals) + '.' + digits.slice(-decimals) : digits
     for (const delta of [0n, 1n]) {
       const data = withLogs({ ...log, data: encode(raw + delta) })
-      data.token = { ...token, decimals, source: 'Synthetic test' }
+      data.token = { ...token, decimals, parentDecimals: decimals, blockDecimals: decimals, source: 'Synthetic test' }
       assert.equal(verifyDirectErc20({ ...claim, amount }, data).outcome, delta ? 'Contradicts' : 'Supports')
     }
   })
@@ -130,7 +196,11 @@ for (const decimals of [0, 8, 18, 255]) {
 for (const changes of [
   { decimals: undefined }, { decimals: null }, { decimals: '6' }, { decimals: -1 },
   { decimals: 256 }, { decimals: 6.1 }, { contract: claim.sender }, { blockHash: claim.hash },
-  { source: ' ' }, { verified: false }, { verified: undefined }
+  { source: ' ' }, { verified: false }, { verified: undefined },
+  { parentDecimals: undefined }, { blockDecimals: undefined },
+  { parentDecimals: null }, { blockDecimals: null },
+  { parentDecimals: '6' }, { blockDecimals: '6' },
+  { parentDecimals: 8 }, { blockDecimals: 8 }, { parentDecimals: 8, blockDecimals: 8 }
 ]) {
   test('unreliable token metadata ' + Object.entries(changes).join(), () => {
     const data = { ...evidence, token: { ...token, ...changes } }

@@ -1,6 +1,7 @@
 import { fetchEvidence } from './fetchEvidence.js'
 import { validateClaim } from './validation.js'
 import { verifyTwoStepEth } from './verifyTwoStepEth.js'
+import { twoStepResult } from './twoStepResult.js'
 
 // A mined transaction uses three Etherscan calls. Space the next group out.
 function waitForNextLookup(signal) {
@@ -27,5 +28,6 @@ export async function lookupTwoStep(claim, signal) {
   await waitForNextLookup(signal)
   const second = await fetchEvidence(claim.secondHash, signal)
   signal.throwIfAborted()
-  return verifyTwoStepEth(claim, first, second)
+  const verification = verifyTwoStepEth(claim, first, second)
+  return twoStepResult(claim, first, second, verification)
 }

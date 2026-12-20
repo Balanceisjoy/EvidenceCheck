@@ -2,7 +2,10 @@ import { useRef, useState } from 'react'
 import { validateClaim } from './validation.js'
 import { lookupDirect } from './lookupDirect.js'
 import { lookupTwoStep } from './lookupTwoStep.js'
+import { Result } from './Result.jsx'
 import './App.css'
+
+export { Result }
 
 function Field({ name, label, errors, ...props }) {
   const error = errors[name]
@@ -13,84 +16,6 @@ function Field({ name, label, errors, ...props }) {
         aria-describedby={error ? name + '-error' : undefined} {...props} />
       {error && <small id={name + '-error'}>{error}</small>}
     </div>
-  )
-}
-
-const labels = {
-  contract: 'Token contract',
-  sender: 'Sender',
-  recipient: 'Recipient',
-  amount: 'ETH amount',
-  execution: 'Successful execution',
-  timeWindow: 'UTC time window',
-  linkedAddress: 'First recipient = second sender',
-  transactionOrder: 'Transaction order'
-}
-
-function Precision({ data }) {
-  if (!data) return <p>Historical token precision unavailable.</p>
-  return (
-    <div>
-      <h3>Historical token decimals</h3>
-      <p>Source: {data.source}</p>
-      {data.verified
-        ? <p>{data.decimals} decimals at the end of both blocks {Number(data.parentBlockNumber)} and {Number(data.blockNumber)}.</p>
-        : <p>{data.reason || 'Historical precision unavailable.'}</p>}
-      {data.limitation && <p>{data.limitation}</p>}
-    </div>
-  )
-}
-
-function Checks({ checks }) {
-  const token = 'contract' in checks
-  return (
-    <dl>
-      {Object.entries(checks).map(([field, match]) => (
-        <div key={field}>
-          <dt>{token && field === 'amount' ? 'Token amount' : labels[field]}</dt>
-          <dd className={match === false ? 'mismatch' : undefined}>
-            {match === null ? 'Unavailable' : match ? 'Match' : 'Mismatch'}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-export function Result({ result }) {
-  if (result.fundContinuity) {
-    return (
-      <section className="result">
-        <h3>Transaction sequence · {result.outcome}</h3>
-        {result.reason && <p>{result.reason}</p>}
-        <div>
-          <h4>First transfer · A → B · {result.first.outcome}</h4>
-          <Checks checks={result.first.checks} />
-        </div>
-        <div>
-          <h4>Second transfer · B → C · {result.second.outcome}</h4>
-          <Checks checks={result.second.checks} />
-        </div>
-        <div>
-          <h4>Sequence checks</h4>
-          <Checks checks={result.checks} />
-        </div>
-        <div className="continuity">
-          <h3>Fund continuity · {result.fundContinuity.outcome}</h3>
-          <p>{result.fundContinuity.reason}</p>
-        </div>
-      </section>
-    )
-  }
-  return (
-    <section className="result">
-      <h3>{result.outcome}</h3>
-      {result.reason && <p>{result.reason}</p>}
-      {!result.reason && result.outcome === 'Insufficient evidence' &&
-        <p>Data is pending, unavailable or inconsistent. Try again later.</p>}
-      <Checks checks={result.checks} />
-      {'contract' in result.checks && <Precision data={result.precision} />}
-    </section>
   )
 }
 

@@ -46,6 +46,9 @@ export function usableEvidence(hash, tx, receipt, timestamp) {
   if (!isAddress(tx.from) || !consistentRecipient(tx, receipt) || !isQuantity(tx.value)) return false
   if (receipt.from !== undefined && !sameHex(receipt.from, tx.from)) return false
   if (!['0x0', '0x1'].includes(receipt.status)) return false
+  // Failed execution cannot retain logs. ETH responses may omit them.
+  if (receipt.status === '0x0' && receipt.logs != null &&
+      (!Array.isArray(receipt.logs) || receipt.logs.length !== 0)) return false
 
   if (typeof timestamp !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z$/.test(timestamp)) return false
   const date = new Date(timestamp)

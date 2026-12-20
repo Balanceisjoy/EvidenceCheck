@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { verifyTwoStepEth } from '../src/verifyTwoStepEth.js'
 import { lookupTwoStep } from '../src/lookupTwoStep.js'
+import { twoStepResult } from '../src/twoStepResult.js'
 
 // Appendix B TX1 and TX3. Block hashes and transaction indices are synthetic.
 const claim = {
@@ -55,12 +56,13 @@ test('T06 supports the linked TX1 and TX3 sequence with independent amounts', ()
   assert.deepEqual(result.checks, { linkedAddress: true, transactionOrder: true })
 })
 
+// The form has only one B. Use the actual first recipient for the reversed claim.
+const reversed = {
+  ...claim, sender: claim.intermediate, intermediate: claim.recipient, recipient: claim.intermediate,
+  hash: claim.secondHash, secondHash: claim.hash, amount: '260', secondAmount: '0.1'
+}
+
 test('T07 reverses references and amounts, breaking order and the actual address link', () => {
-  // The form has only one B. Use the actual first recipient for the reversed claim.
-  const reversed = {
-    ...claim, sender: claim.intermediate, intermediate: claim.recipient, recipient: claim.intermediate,
-    hash: claim.secondHash, secondHash: claim.hash, amount: '260', secondAmount: '0.1'
-  }
   const result = verifyTwoStepEth(reversed, tx3, tx1)
   assert.equal(result.outcome, 'Contradicts')
   assert.deepEqual(result.first.checks, matches)
@@ -190,9 +192,105 @@ test('lookup waits for the first body and the pause before requesting the second
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(requests.length, 1)
   t.mock.timers.tick(1100)
-  assert.deepEqual(await pending, verifyTwoStepEth(claim, tx1, tx3))
+  const result = await pending
+  const decision = verifyTwoStepEth(claim, tx1, tx3)
+  assert.deepEqual(result, twoStepResult(claim, tx1, tx3, decision))
+  assert.equal(result.outcome, decision.outcome)
+  assert.deepEqual(result.checks, decision.checks)
   assert.deepEqual(requests, ['/api/transactions/' + claim.hash, '/api/transactions/' + claim.secondHash])
 })
+
+function describeSequence(input, a, b) {
+  return twoStepResult(input, a, b, verifyTwoStepEth(input, a, b))
+}
+
+test('T06 preserves only submitted claim fields, both direct comparisons and positions', () => {
+  const input = { ...claim, debug: 'private', contract: 'unused' }
+  const result = describeSequence(input, tx1, tx3)
+  assert.deepEqual(result.claim, claim)
+  assert.equal(result.first.claim.recipient, claim.intermediate)
+  assert.equal(result.second.claim.sender, claim.intermediate)
+  assert.equal(result.first.reference.transactionHash, claim.hash)
+  assert.equal(result.second.reference.transactionHash, claim.secondHash)
+  assert.equal(result.first.observations.amount.observed, '100000000000000000')
+  assert.equal(result.second.observations.amount.observed, '260000000000000000000')
+  assert.deepEqual(result.observations.linkedAddress.observed, {
+    firstRecipient: tx1.transaction.to, secondSender: tx3.transaction.from
+  })
+  assert.deepEqual(result.observations.transactionOrder.observed, {
+    first: { blockNumber: '0x181d6ab', transactionIndex: '0x2' },
+    second: { blockNumber: '0x1841c80', transactionIndex: '0x2' }
+  })
+  const json = JSON.stringify(result)
+  assert.deepEqual(JSON.parse(json), result)
+  assert.equal(json, JSON.stringify(describeSequence(claim, tx1, tx3)))
+})
+
+test('T07 separates the second sender mismatch from the link and order mismatches', () => {
+  const result = describeSequence(reversed, tx3, tx1)
+  assert.equal(result.outcome, 'Contradicts')
+  assert.deepEqual(result.reasons.map(r => [r.scope, r.code]), [
+    ['sequence', 'ADDRESS_LINK_MISMATCH'], ['sequence', 'ORDER_MISMATCH']
+  ])
+  assert.equal(result.first.reasons[0].scope, 'first')
+  assert.equal(result.second.reasons[0].scope, 'second')
+  assert.equal(result.second.reasons[0].code, 'SENDER_MISMATCH')
+  assert.equal(result.observations.linkedAddress.observed.secondSender, tx1.transaction.from)
+  assert.equal(result.observations.transactionOrder.observed.first.blockNumber, tx3.transaction.blockNumber)
+})
+
+test('T08 continuity stays separate even when every sequence check matches', () => {
+  const result = describeSequence(claim, tx1, tx3)
+  assert.equal(result.outcome, 'Supports')
+  assert.equal(result.fundContinuity.outcome, 'Insufficient evidence')
+  assert.ok(result.limitations.includes(result.fundContinuity.reason))
+  assert.deepEqual(result.reasons.map(r => r.code), ['ALL_CHECKS_MATCH'])
+})
+
+test('a wrong claimed B does not make the observed address link a mismatch', () => {
+  const result = describeSequence({ ...claim, intermediate: claim.sender }, tx1, tx3)
+  assert.equal(result.outcome, 'Contradicts')
+  assert.equal(result.observations.linkedAddress.claimed, 'First recipient equals second sender')
+  assert.deepEqual(result.observations.linkedAddress.observed, {
+    firstRecipient: tx1.transaction.to, secondSender: tx3.transaction.from
+  })
+  assert.equal(result.first.observations.recipient.claimed, claim.sender)
+  assert.equal(result.second.observations.sender.claimed, claim.sender)
+  assert.equal(result.checks.linkedAddress, true)
+  assert.equal(result.first.reasons[0].code, 'RECIPIENT_MISMATCH')
+  assert.equal(result.second.reasons[0].code, 'SENDER_MISMATCH')
+})
+
+test('same-block order retains the distinct transaction indices', () => {
+  const result = describeSequence(claim, tx1, sameBlock('0x1'))
+  assert.equal(result.checks.transactionOrder, false)
+  const { first, second } = result.observations.transactionOrder.observed
+  assert.equal(first.blockNumber, second.blockNumber)
+  assert.equal(first.transactionIndex, '0x2')
+  assert.equal(second.transactionIndex, '0x1')
+})
+
+for (const [name, other, expected] of [
+  ['absent second record', null, 'Contradicts'],
+  ['wrong second reference', tx1, 'Insufficient evidence'],
+  ['duplicate position', sameBlock('0x2'), 'Insufficient evidence'],
+  ['inconsistent time', { ...tx3, timestamp: tx1.timestamp }, 'Insufficient evidence']
+]) {
+  test(name + ' cannot establish paired observations alongside a failed first transfer', () => {
+    const result = describeSequence(claim, failed(tx1), other)
+    assert.equal(result.outcome, expected)
+    assert.equal(result.first.reasons[0].code, 'EXECUTION_FAILED')
+    assert.deepEqual(result.checks, unknown)
+    assert.equal(result.observations.linkedAddress.observed, null)
+    assert.equal(result.observations.transactionOrder.observed, null)
+    assert.equal(result.fundContinuity.outcome, 'Insufficient evidence')
+    assert.ok(result.limitations.some(text => text.includes('in isolation')))
+    if (expected === 'Insufficient evidence') {
+      assert.equal(result.reasons[0].code, 'INSUFFICIENT_EVIDENCE')
+      assert.equal(result.reasons[0].message, result.reason)
+    }
+  })
+}
 
 for (const missing of [1, 2]) {
   test('HTTP 404 on leg ' + missing + ' preserves the other leg', async t => {

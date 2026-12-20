@@ -27,10 +27,11 @@ function linkedLogs(receipt) {
 }
 
 // The evidence provider must establish precision for this contract at this block.
-function knownDecimals(token, contract, blockHash) {
+export function knownDecimals(token, contract, blockHash) {
   return token?.verified === true && typeof token.source === 'string' && token.source.trim() !== '' &&
     sameHex(token.contract, contract) && sameHex(token.blockHash, blockHash) &&
-    Number.isInteger(token.decimals) && token.decimals >= 0 && token.decimals <= 255
+    Number.isInteger(token.decimals) && token.decimals >= 0 && token.decimals <= 255 &&
+    token.parentDecimals === token.decimals && token.blockDecimals === token.decimals
 }
 
 function selectTransfer(transfers, claim, amount) {
@@ -53,10 +54,6 @@ export function verifyDirectErc20(claim, evidence) {
   }
   const timeWindow = inTimeWindow(claim, timestamp)
   if (receipt.status === '0x0') {
-    // Reverted transactions cannot retain event logs.
-    if (receipt.logs != null && (!Array.isArray(receipt.logs) || receipt.logs.length)) {
-      return insufficient('Logs conflict with failed execution.')
-    }
     return {
       outcome: 'Contradicts', reason: 'Transaction execution failed.',
       checks: { contract: null, sender: null, recipient: null, amount: null, execution: false, timeWindow }

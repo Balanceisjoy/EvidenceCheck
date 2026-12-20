@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { verifyDirectEth } from '../src/verifyDirectEth.js'
+import { lookupDirect } from '../src/lookupDirect.js'
 
 // Appendix B TX1 and the block identifiers recorded during B02.
 const claim = {
@@ -21,6 +22,64 @@ const transaction = {
 const receipt = { ...position, transactionHash: claim.hash, status: '0x1' }
 const evidence = { transaction, receipt, timestamp: '2026-06-10T10:01:23.000Z' }
 const matches = { sender: true, recipient: true, amount: true, execution: true, timeWindow: true }
+
+function lookup(t, input, data) {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(data))
+  return lookupDirect(input, new AbortController().signal)
+}
+
+test('T01 direct result retains linked public references and exact wei', async t => {
+  const result = await lookup(t, claim, {
+    ...evidence, transaction: { ...transaction, debug: 'private' }, receipt: { ...receipt, logs: ['private'] }
+  })
+  assert.equal(result.outcome, 'Supports')
+  assert.deepEqual(result.checks, matches)
+  assert.equal(result.reasons[0].code, 'ALL_CHECKS_MATCH')
+  assert.deepEqual(result.reference, {
+    ...position, transactionHash: claim.hash, chainId: '0x1', source: 'Etherscan API V2',
+    timestamp: evidence.timestamp, receiptStatus: '0x1'
+  })
+  assert.equal(result.claim.hash, claim.hash)
+  assert.deepEqual(result.claim, claim)
+  assert.deepEqual(result.observations.sender, { claimed: claim.sender, observed: transaction.from })
+  assert.deepEqual(result.observations.amount, { claimed: '100000000000000000', observed: '100000000000000000' })
+  assert.equal(result.decimals, 18)
+  assert.match(result.limitations.join(' '), /Internal transfers/)
+  assert.ok(!JSON.stringify(result).includes('private'))
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), result)
+})
+
+for (const [name, change, field, code, claimed, observed] of [
+  ['T03', { amount: '5' }, 'amount', 'AMOUNT_MISMATCH', '5000000000000000000', '100000000000000000'],
+  ['T04', { recipient: claim.sender }, 'recipient', 'RECIPIENT_MISMATCH', claim.sender, transaction.to],
+  ['T05', { start: claim.end, end: '2026-06-12T00:00' }, 'timeWindow', 'OUTSIDE_TIME_WINDOW',
+    '[2026-06-11T00:00:00.000Z, 2026-06-12T00:00:00.000Z)', evidence.timestamp]
+]) {
+  test(name + ' retains both sides of the mismatch', async t => {
+    const result = await lookup(t, { ...claim, ...change }, evidence)
+    assert.equal(result.outcome, 'Contradicts')
+    assert.deepEqual(result.observations[field], { claimed, observed })
+    assert.deepEqual(result.reasons.map(reason => reason.code), [code])
+  })
+}
+
+test('T09 an unlinked receipt cannot supply observations or block references', async t => {
+  const result = await lookup(t, claim, { ...evidence, receipt: { ...receipt, blockHash: claim.hash } })
+  assert.equal(result.outcome, 'Insufficient evidence')
+  assert.equal(result.reference, null)
+  assert.equal(result.claim.hash, claim.hash)
+  assert.equal(result.observations.amount.claimed, '100000000000000000')
+  assert.ok(Object.values(result.observations).every(item => item.observed === null))
+})
+
+test('failed ETH execution keeps all mismatches and identifies attempted value', async t => {
+  const result = await lookup(t, { ...claim, recipient: claim.sender, amount: '5' },
+    { ...evidence, receipt: { ...receipt, status: '0x0' } })
+  assert.deepEqual(result.reasons.map(reason => reason.code),
+    ['AMOUNT_MISMATCH', 'EXECUTION_FAILED', 'RECIPIENT_MISMATCH'])
+  assert.equal(result.observations.execution.observed, false)
+  assert.match(result.limitations.join(' '), /attempted amount/)
+})
 
 test('T01 supports TX1 with mixed-case addresses', () => {
   assert.deepEqual(verifyDirectEth(claim, evidence), { outcome: 'Supports', checks: matches })
