@@ -7,6 +7,9 @@
     "build": "vite build"
   },
   "dependencies": {
+    "canonicalize": "5.1.0",
+    "ethers": "6.18.0",
+    "jsonc-parser": "3.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

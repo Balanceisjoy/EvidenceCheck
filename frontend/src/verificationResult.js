@@ -60,6 +60,8 @@ export function submittedClaim(claim) {
   return fields
 }
 
+const referenceLimit = 'Only the submitted transaction references are assessed. EvidenceCheck does not search for other transactions.'
+
 // Accept only selected comparisons from the caller, never raw provider responses.
 export function buildVerificationResult(verification, comparisons = {}, limitations = []) {
   const { outcome, checks, reason } = verification
@@ -84,6 +86,6 @@ export function buildVerificationResult(verification, comparisons = {}, limitati
   }
   return {
     outcome, checks: ordered, reasons: explain(verification, ordered),
-    observations, limitations: [...limitations]
+    observations, limitations: [referenceLimit, ...limitations]
   }
 }

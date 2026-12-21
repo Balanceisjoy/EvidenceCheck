@@ -9,7 +9,7 @@ test('preserves the verdict and checks without comparing values again', () => {
   assert.deepEqual(result.checks, checks)
   assert.deepEqual(result.reasons.map(r => r.code), ['ALL_CHECKS_MATCH'])
   assert.deepEqual(result.observations.sender, { claimed: null, observed: null })
-  assert.deepEqual(result.limitations, [])
+  assert.deepEqual(result.limitations, ['Only the submitted transaction references are assessed. EvidenceCheck does not search for other transactions.'])
 })
 
 test('multiple mismatches have stable codes, fields and order regardless of key insertion', () => {
@@ -75,7 +75,7 @@ test('continuity limits remain separate from a supported sequence', () => {
   }, {}, limits)
   limits.length = 0
   assert.equal(result.outcome, 'Supports')
-  assert.deepEqual(result.limitations, ['Transaction order does not establish continuity of funds.'])
+  assert.deepEqual(result.limitations.slice(1), ['Transaction order does not establish continuity of funds.'])
   assert.equal(result.reasons.length, 1)
   assert.equal(result.reasons[0].code, 'ALL_CHECKS_MATCH')
 })

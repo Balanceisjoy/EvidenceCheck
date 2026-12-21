@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { downloadReport } from './reportExport.js'
 
 const labels = {
   contract: 'Token contract',
@@ -11,8 +12,8 @@ const labels = {
   transactionOrder: 'Transaction order'
 }
 
-function Identifier({ value }) {
-  const [status, setStatus] = useState('Copy')
+function Identifier({ value, label = 'Copy' }) {
+  const [status, setStatus] = useState(label)
   async function copy() {
     try {
       await navigator.clipboard.writeText(value)
@@ -24,7 +25,7 @@ function Identifier({ value }) {
   return (
     <span className="identifier">
       <code>{value}</code>
-      <button type="button" onClick={copy} onBlur={() => setStatus('Copy')}>{status}</button>
+      <button type="button" onClick={copy} onBlur={() => setStatus(label)}>{status}</button>
     </span>
   )
 }
@@ -138,7 +139,7 @@ function Transfer({ result }) {
   </>
 }
 
-export function Result({ result }) {
+export function Result({ result, verifiedAt, digest, file }) {
   const sequence = Boolean(result.fundContinuity)
   const parts = sequence ? [result, result.first, result.second] : [result]
   const limits = parts.flatMap(part => part.limitations ?? [])
@@ -168,9 +169,15 @@ export function Result({ result }) {
       </> : <Transfer result={result} />}
       <div>
         <h4>Evidence limitations</h4>
-        <p>Only the submitted transaction references are assessed. EvidenceCheck does not search for other transactions.</p>
         {notes.map(note => <p key={note}>{note}</p>)}
       </div>
+      {file && <div className="references">
+        <h4>Report digest · Keccak-256</h4>
+        <Identifier value={digest} label="Copy digest" />
+        <p>Verified at <time dateTime={verifiedAt}>{verifiedAt}</time></p>
+        <p>Save the digest separately to check the file’s integrity later. A digest does not establish factual accuracy.</p>
+        <button type="button" onClick={() => downloadReport(file)}>Export JSON report</button>
+      </div>}
     </section>
   )
 }

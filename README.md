@@ -6,7 +6,7 @@ EvidenceCheck is a blockchain development degree project. The local web applicat
 
 ## Purpose
 
-The project aims to make claim verification reproducible. A reviewer will be able to export a JSON report containing the claim, transaction references, observed facts, reasoning and limitations. Users will be able to register the report's digest on Sepolia and later re-import the report to check its integrity against that registration.
+Reviewers can export a verification report, inspect it locally and compare its digest with a separately saved reference. Registration and comparison against a Sepolia record are planned features.
 
 ## Target audience
 
@@ -312,7 +312,79 @@ The developer confirmed all 14 browser tests passed on 20 December 2026, includi
 
 After these checks, the result view gained the common reference limitation and full-width address rows. To repeat the layout check, resize the browser through intermediate widths, confirm the Copy button can move below the value and compare the pasted address with the original. These presentation changes have automated coverage for the rendered text and identifiers only.
 
+## Local report workflow (B08)
+
+After verification, select **Copy digest** and keep the full value in a trusted location separate from the file. Select **Export JSON report** to download a readable UTF-8 JSON file. All three outcomes are exportable. The app creates one file and timestamp per completed verification. Editing the claim or starting another lookup clears the export controls.
+
+Under **Import JSON report**, choose a local file, expand **Full imported JSON** and enter the reference digest. Import and comparison need no backend once the page is loaded. They neither upload the file nor repeat verification. The displayed outcome describes what the file says.
+
+**Integrity requires a trusted comparison digest.** Anyone who edits a file can calculate a replacement digest. A match establishes agreement with the supplied reference only. It cannot prove factual accuracy, authorship, ownership or when verification actually happened. A mismatch indicates different canonical content or a different reference. A calculated digest alone means no comparison has been made.
+
+### Version 1 schema
+
+| Field | Meaning |
+|---|---|
+| `schemaVersion` | Integer 1. Unknown versions and unknown fields, including nested fields, are rejected. |
+| `verifiedAt` | UTC time recorded at completion, ending in Z. A new verification may produce the same findings with a different timestamp and digest. |
+| `chain` | Target network, Ethereum Mainnet, with numeric `chainId` 1. |
+| `sources` | Distinct public labels for linked transaction references and named verified precision sources. Can be empty. |
+| `result` | Complete submitted `claim`, `outcome`, `checks`, `observations`, `reasons`, optional `reason` and `limitations`. Unknown checks or observations can be null. |
+
+Direct results include `reference` (transaction and block identifiers, timestamp, receipt status and source, or null) and `decimals`. ERC-20 adds nullable `precision` and an optional selected Transfer `event`. Unverified precision retains available explanations without inventing decimals. Verified parent and block decimals must agree. Two-step ETH keeps both direct results in `first` and `second`, sequence observations and a separate `fundContinuity` assessment. Transfer order cannot establish continuity of funds.
+
+### Digest and import rules
+
+1. Validate the entire versioned report and canonicalise it using [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785.html) and `canonicalize@5.1.0`. Object key order and formatting whitespace do not affect the digest. Array order and string contents, including Unicode spelling, do.
+2. Encode the canonical text with `toUtf8Bytes` and compute `keccak256` using `ethers@6.18.0`. The digest is 32 bytes, displayed as 0x and 64 hexadecimal digits. It stays outside the JSON. The filename is excluded. Comparison accepts either hex case and rejects surrounding spaces.
+3. Import accepts up to 1 MiB (1,048,576 bytes) and 32 nested objects or arrays including the root. Use strict UTF-8 JSON without a BOM, comments or trailing commas. Before JSON.parse, `jsonc-parser@3.3.1` checks decoded keys in each object for duplicates, including escaped equivalents. Malformed JSON, invalid Unicode and invalid report structures are rejected.
+4. Keep claim amounts as positive decimal strings and base units as digit strings, including very large values. ETH allows up to 18 fractional digits. Changing "0.1" to "0.10" changes the digest. Numeric metadata uses plain integer tokens. For example, use 1 for the version. Spellings such as 1.0, 1e0 and -0 are rejected to prevent silent numeric conversion. Keep hexadecimal identifiers as strings.
+
+New reports include the submitted-reference limitation in `result.limitations` and in both legs of a sequence. This changes the digest compared with otherwise identical older reports. Import preserves earlier version 1 reports without adding the notice. The live export sizes below predate this change.
+
+### B08 verification results
+
+From the repository root with Node.js 24.21.0 and frontend dependencies installed, run the first two commands offline. The last command requires the configured backend environment and makes live provider calls. It starts its own temporary loopback server and reuses TX1 evidence.
+
+```sh
+node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js
+npm --prefix frontend run build
+node --env-file=backend/.env scripts/checkB08.mjs
+```
+
+On 2026-12-20 the 383 existing tests passed. The final suite passed 384/384 including a large-amount round trip and a limitation-only edit. The Vite production build passed. Codex ran these checks and the following live integration using the Appendix B inputs. Each row matched its expected outcome.
+
+| Case | Evidence and observed result | Export size |
+|---|---|---:|
+| T01 | Live TX1, 0.1 ETH, Supports | 2,191 bytes |
+| T02 | Live TX2, 100 USDC, Supports. Alchemy verified six decimals and the event contained 100000000 base units. | 3,798 bytes |
+| T06 / T08 | Reused live TX1 and fetched TX3. Sequence Supports, fund continuity Insufficient evidence. | 6,310 bytes |
+| T03 | Reused TX1 with a 5 ETH claim, Contradicts | 2,218 bytes |
+
+All four local File objects retained the original result and digest after import and reformatting. Changing the claimed amount produced a mismatch. Scans found no configured Etherscan key, archive URL or archive key in these exports. Repeating T01 with the same evidence produced identical findings and a new timestamp and digest. T09 missing evidence was tested offline. School approval of Alchemy remains pending.
+
+### B08 manual browser tests
+
+The developer reported all 11 checks passed on 2026-12-21. To reproduce them, start the backend and frontend and use the [B07 test inputs](#review-the-verification-results-b07). Keep originals and edit separate UTF-8 copies. M02–M06 need no new lookups. For M05A–M05C, check that no previous report or match remains visible.
+
+| ID | Manual check and expected behavior | Result |
+|---|---|---|
+| M01 | Verify T01, copy the 66-character digest and export twice. Files and UTC times agree. The file excludes the digest and credentials. | Pass |
+| M02 | Import the original. Try the saved digest, one changed hex digit, a short value and an empty field. Expect match, mismatch, invalid and no comparison. | Pass |
+| M03 | Reindent a copy and reorder two top-level properties. The displayed formatting changes and the digest still matches. | Pass |
+| M04 | Change T01 `result.claim.amount` from "0.1" to "5". Import succeeds with a different digest and a mismatch against the original. | Pass |
+| M05A | Reject unsupported report version 2. | Pass |
+| M05B | Reject malformed JSON with a missing closing brace. | Pass |
+| M05C | Reject a duplicate JSON property name. | Pass |
+| M06 | Switch quickly between valid and invalid files. Only the latest selection controls the view. Reset comparison on selection and clear stale export controls on form edits. | Pass |
+| M07A | Change a claim field during verification. The lookup cancels automatically and no late export appears. | Pass |
+| M07B | Export and re-import T02 (ERC-20). Verify the submitted-reference limitation in the exported JSON and a matching digest. | Pass |
+| M07C | Verify T06 (two-step ETH) with outcome Supports. Export and re-import the report and confirm a matching digest. | Pass |
+
+The automated checks also cover ERC-20 precision, both sequence legs and the separate fund continuity limitation. See [DEVLOG.md](DEVLOG.md) for the R01–R24 results and review scope.
+
 ## Current development status
+
+**B08 – Local reports and digest verification passed all documented checks.** The developer confirmed [11 manual checks](#b08-manual-browser-tests). After the submitted-reference change, 384/384 automated tests passed and the production build passed. Developer review and school approval of Alchemy remain pending.
 
 **B02 – Etherscan API integration is technically complete** within the API limitations above. All 21 offline tests passed. On 16 December 2026, live TX1 requests confirmed the hash, sender, recipient, value (0.1 ETH), block number (25,286,315), successful execution and block time (10 June 2026 at 10:01:23 UTC) from Appendix B of the [approved project plan](EvidenceCheck-Project-Plan.pdf). See the [development log](DEVLOG.md) for test results and limitations.
 

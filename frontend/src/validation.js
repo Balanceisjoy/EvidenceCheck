@@ -51,3 +51,10 @@ export function validateClaim(values) {
   }
   return errors
 }
+
+// Validate calendar and clock fields without changing the original UTC text.
+export function isReportTime(value) {
+  if (typeof value !== 'string') return false
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?Z$/.exec(value)
+  return match !== null && utcTime(match[1]) !== null
+}

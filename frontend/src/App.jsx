@@ -3,6 +3,8 @@ import { validateClaim } from './validation.js'
 import { lookupDirect } from './lookupDirect.js'
 import { lookupTwoStep } from './lookupTwoStep.js'
 import { Result } from './Result.jsx'
+import { prepareExport } from './reportExport.js'
+import { ReportImport } from './ReportImport.jsx'
 import './App.css'
 
 export { Result }
@@ -23,9 +25,9 @@ export default function App() {
   const [type, setType] = useState('direct')
   const [asset, setAsset] = useState('ETH')
   const [errors, setErrors] = useState(null)
-  const [result, setResult] = useState(null)
+  const [completed, setCompleted] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState(null)
   const pending = useRef(null)
   const twoStep = type === 'twoStep'
   const token = !twoStep && asset === 'ERC-20'
@@ -38,8 +40,8 @@ export default function App() {
     pending.current?.abort()
     pending.current = null
     setLoading(false)
-    setFailed(false)
-    setResult(null)
+    setFailure(null)
+    setCompleted(null)
     setErrors(null)
   }
 
@@ -67,10 +69,15 @@ export default function App() {
         setErrors({ amount: outcome.amountError })
         form.elements.namedItem('amount').focus()
       } else {
-        setResult(outcome)
+        try {
+          setCompleted(prepareExport(outcome, controller.signal))
+        } catch {
+          setCompleted({ result: outcome })
+          setFailure('The report could not be prepared. Export is unavailable.')
+        }
       }
     } catch {
-      if (!controller.signal.aborted) setFailed(true)
+      if (!controller.signal.aborted) setFailure('Could not retrieve transaction data. Check the backend connection and try again.')
     } finally {
       if (pending.current === controller) {
         pending.current = null
@@ -141,10 +148,11 @@ export default function App() {
         <div role="status">
           {errors && Object.keys(errors).length > 0 && 'Correct the highlighted fields and try again.'}
           {loading && 'Retrieving Ethereum Mainnet data…'}
-          {failed && 'Could not retrieve transaction data. Check the backend connection and try again.'}
-          {result && <Result result={result} />}
+          {failure}
+          {completed && <Result {...completed} />}
         </div>
       </form>
+      <ReportImport />
     </main>
   )
 }
