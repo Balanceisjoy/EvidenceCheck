@@ -1,0 +1,10 @@
+{
+  "name": "evidencecheck-blockchain",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-ethers": "4.2.3",
+    "ethers": "6.18.0",
+    "hardhat": "3.25.0"
+  }
+}

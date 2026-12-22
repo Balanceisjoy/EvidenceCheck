@@ -528,3 +528,127 @@ The developer reported all 11 browser checks passed, superseding the earlier pen
 - **Scope** — Project plan p. 7 covers versioned JSON export, deterministic canonicalisation and hashing, and validation before import comparison. R01–R24 and the manual results above cover these requirements. Automated and live checks document token precision, both legs and independent fund continuity. The developer did not separately report manual inspection of those fields in M07B or M07C.
 - **Review** — Changes cover frontend reporting, dependencies, tests, a live check script and documentation. No backend, wallet, registry or contract changes. No outstanding B08 blocker identified. School approval of Alchemy remains a separate project dependency. Sepolia registration and recheck belong to later project acceptance.
 - **Next step** — Developer review of the complete change set, including the new report modules, tests and script. No commit, push or B09 work.
+
+### 2026-12-21 — B09.1 — Local Hardhat setup (verification blocked)
+
+- Codex created a private ESM project in `blockchain/` with package.json, package-lock.json and hardhat.config.js. No contracts, tests, deployment configuration or application changes. Developer review pending.
+- Environment was Windows x64, Node.js 24.21.0 and npm 11.19.0. Exact development dependencies are Hardhat 3.25.0, @nomicfoundation/hardhat-ethers 4.2.3 and ethers 6.18.0. The plugin requires Hardhat ^3.18.0 and ethers ^6.14.0. Solidity 0.8.30 is configured. Compiler execution remains unverified.
+- From `blockchain/`, run `npm ci`, `npm ls --depth=0`, `npx hardhat --version` and `npx hardhat compile`. The initial install omitted the Windows EDR binary. After `npm cache add @nomicfoundation/edr-win32-x64-msvc@0.27.2` and retries for temporary EBUSY file locks, `npm ci --offline --no-audit` installed 61 packages including EDR 0.27.2. The CLI reported 3.25.0. Direct config import confirmed the plugin and Solidity setting. Ethers parseEther('1') returned 1000000000000000000n.
+- Compilation and local network creation failed during startup. Direct loading of the installed edr.win32-x64-msvc.node reported a Windows Application Control policy block. The matching EDR WASM package returned npm 404. No security settings changed.
+- npm audit reported four high severity findings related to Zod 3.25.76 (GHSA-mrhx-c7xc-m3w5). The proposed forced downgrade to Hardhat 2 was not applied. Review compatible upstream fixes when available.
+- Next step is to repeat compilation and the following local check in an environment approved to run EDR. Verify chain ID, block number and available local signers before closing B09.1. B09.2 has not started.
+
+```sh
+node --input-type=module -e "import {network} from 'hardhat'; const c=await network.create(); const {ethers}=c; console.log(ethers.version,(await ethers.provider.getNetwork()).chainId,await ethers.provider.getBlockNumber(),(await ethers.getSigners()).length); await c.close()"
+```
+
+### 2026-12-21 — B09.1 — Local Hardhat setup verified on WSL 2
+
+The previous WSL install under OneDrive stopped on EACCES while removing a Windows dependency. Leave that potentially incomplete node_modules directory unused. Codex verified a fresh temporary ext4 workspace under Ubuntu 24.04.5 LTS (Linux x64). The Windows repository remains the sole source of truth. No Git clone, credentials, contract, test files or security changes were needed.
+
+Run in Ubuntu Bash from the existing repository root. The subshell stops on errors and keeps installation and build output outside OneDrive.
+
+```bash
+(
+  set -eu
+  export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:/usr/bin:/bin"
+  src="$PWD/blockchain"
+  cd "$HOME"
+  test "$(findmnt -no FSTYPE -T .)" = ext4
+  test "$(node -p process.platform)" = linux
+  which node npm
+  node -v
+  npm -v
+  work=$(mktemp -d "$HOME/evidencecheck-b091.XXXXXXXX")
+  cd "$work"
+  pwd
+  cp "$src"/{package.json,package-lock.json,hardhat.config.js} .
+  test "$(npm prefix)" = "$work"
+  npm ci --no-audit --no-fund
+  npm ls --depth=0
+  npm ls @nomicfoundation/edr-linux-x64-gnu
+  ./node_modules/.bin/hardhat --version
+  node --input-type=module -e "import {network} from 'hardhat'; const c=await network.create(); const {ethers}=c; console.log(ethers.version,(await ethers.provider.getNetwork()).chainId,await ethers.provider.getBlockNumber(),(await ethers.getSigners()).length); await c.close()"
+  ./node_modules/.bin/hardhat compile
+  for f in package.json package-lock.json hardhat.config.js; do cmp "$src/$f" "$f"; done
+)
+```
+
+- Node.js 24.21.0 and npm 11.19.0 installed 61 packages. npm warned about esbuild 0.28.2 postinstall script approval. No audit rerun or dependency changes. The earlier Zod advisory remains open.
+- Hardhat 3.25.0, hardhat-ethers 4.2.3 and ethers 6.18.0 loaded. An initial inline command had invalid import quoting. The corrected probe confirmed the loaded EDR Linux x64 GNU binary (0.27.2), chain ID 31337, block 0 and 20 local signers. The in-memory connection was closed.
+- Hardhat downloaded native and WASM solc 0.8.30. Native --version reported 0.8.30+commit.73712a01.Linux.g++. Both initial and cached compile commands exited 0 with "No contracts to compile". This verifies setup readiness only. No Solidity source was compiled. All three copied files matched the originals byte for byte after verification.
+- Pending developer review. For later approved B09 work, edit only the canonical repository. Refresh explicit source and test inputs one way into Linux scratch space, using a fresh directory after deletions or dependency changes. Never sync generated output back. B09.2 has not started.
+
+### 2026-12-22 — B09.2 — Registry storage and lookup
+
+- The developer approved B09.1. Codex added `blockchain/contracts/EvidenceRegistry.sol` and `blockchain/test/EvidenceRegistry.test.js` in the canonical repository. A private bytes32 mapping stores Registration fields submitter, timestamp and exists. The external view function lookup returns exists, submitter and timestamp in that order. Unwritten keys use Solidity defaults. There is no write function yet.
+- C01 uses the built-in Node.js test runner and strict assertions with the existing Hardhat Ethers plugin. No new dependencies. It deploys a fresh registry on an in-memory Hardhat network, queries a nonzero digest and checks false, ethers.ZeroAddress and 0n separately. The test closes the connection afterward.
+- Reproduce from the repository root in Ubuntu WSL 2 using the verified B09.1 workspace below. For a fresh B09.1 workspace, substitute its path in the cd command.
+
+```bash
+(
+  set -eu
+  export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:/usr/bin:/bin"
+  src=$PWD/blockchain
+  cd ~/evidencecheck-b091.bOoMSNDe
+  test $(findmnt -no FSTYPE -T .) = ext4
+  for f in package.json package-lock.json hardhat.config.js; do cmp $src/$f $f; done
+  mkdir -p contracts test
+  for f in contracts/EvidenceRegistry.sol test/EvidenceRegistry.test.js; do cp $src/$f $f; cmp $src/$f $f; done
+  ./node_modules/.bin/hardhat compile
+  node --test test/EvidenceRegistry.test.js
+)
+```
+
+- Observed on WSL ext4 with Hardhat 3.25.0. All five file comparisons passed. Hardhat compiled one Solidity source with solc 0.8.30 targeting Prague. C01 passed 1/1 with zero failures, cancellations or skips. This verifies an actual contract deployment and unknown-digest lookup locally. Registered records and duplicate protection remain untested and unimplemented. Await developer review before B09.3.
+
+### 2026-12-22 — B09.3 — Registration and duplicate protection
+
+- The developer approved B09.2. Codex added register(bytes32 digest) to blockchain/contracts/EvidenceRegistry.sol. The function checks the digest's exists flag before the only write. A duplicate reverts with "Digest already registered" regardless of caller, so it cannot overwrite the first record. A new record stores msg.sender, block.timestamp and true.
+- C01 remained unchanged. Codex added C02–C07 in blockchain/test/EvidenceRegistry.test.js. Each test uses a fresh local deployment. The registration helper uses a different signer from the deployer to distinguish the submitting wallet from the deployment account.
+- Reproduce with the B09.2 WSL commands above. All five file comparisons passed in the verified Ubuntu ext4 workspace. Hardhat compiled one Solidity file with solc 0.8.30 targeting Prague. Node reported 7/7 passed, zero failures, cancellations or skips.
+
+| Test | Observed result |
+|---|---|
+| C01 | Unknown digest returned false, zero address and zero timestamp. |
+| C02 | Registration receipt status was 1. |
+| C03 | Lookup returned exists equal to true. |
+| C04 | Stored submitter matched the registering signer. |
+| C05 | Stored timestamp equalled the timestamp of the block retrieved from the transaction receipt. |
+| C06 | The submitting wallet's retry reverted with the expected duplicate reason. |
+| C07 | A different wallet's retry reverted with the same reason. |
+
+- Scope and next step — C06 and C07 verify rejection. Direct before-and-after comparisons of all original fields remain for C08 and C09 in B09.4. Await developer review. No Sepolia or frontend work.
+
+### 2026-12-22 — B09.4 — Registry test matrix
+
+- Codex extended blockchain/test/EvidenceRegistry.test.js with C08–C11 and exposed the existing Ethers instance from the test helper. The contract and dependencies were unchanged.
+- Reproduction in Ubuntu WSL 2 follows B09.2. In the existing ext4 workspace, package.json, package-lock.json, hardhat.config.js and the contract matched the canonical files. Only the test file was copied and compared. Hardhat reported "No contracts to compile" for the unchanged contract. Run `node --test test/EvidenceRegistry.test.js` in that workspace.
+- First run passed 10/11. C10 failed a strict deep comparison of two Ethers Result objects with matching displayed values. Codex changed the comparison to check each named field directly, copied and verified the corrected test file and reran the entire suite. Final result was 11/11 passed, zero failures, cancellations or skips.
+
+| Tests | Observed result |
+|---|---|
+| C01–C07 | All seven previous checks passed, including both duplicate rejection reasons. |
+| C08 | Same-wallet retry reverted. Existence, submitter and timestamp remained unchanged. |
+| C09 | Different-wallet retry reverted. All three original fields remained unchanged. |
+| C10 | The same wallet registered a second distinct digest. Its address and block time matched, and all fields of the first record were preserved. |
+| C11 | The all-zero bytes32 digest changed from absent to present with the expected signer and registration block timestamp. |
+
+- Local contract tests only. Await developer review before B09.5.
+
+### 2026-12-22 — B09.5 — Clean reproduction and scope review
+
+- The developer approved B09.4. Codex reviewed the contract, test suite, Hardhat configuration, manifest, lockfile and B09 documentation against the approved plan. Codex ran the checks below and updated README.md and DEVLOG.md. No implementation or dependency changes.
+- Reproduce with the README section "Reproduce the local contract tests". Ubuntu 24.04 on WSL 2 used Linux Node.js 24.21.0 and npm 11.19.0. A new ext4 directory ~/evidencecheck-b095.zQvSzbxI started without node_modules, artifacts or build cache. Only the five listed inputs were copied. Shared npm and compiler caches remained available. npm ci --no-fund installed 61 packages and audited 62. All five inputs matched the repository byte for byte after the run. No installation occurred in OneDrive.
+- Hardhat 3.25.0 compiled EvidenceRegistry.sol with solc 0.8.30 targeting Prague. The suite used hardhat-ethers 4.2.3, ethers 6.18.0 and @nomicfoundation/edr-linux-x64-gnu 0.27.2. All 11 tests passed with zero failures, cancellations or skips.
+- Windows Node.js 24.21.0 ran `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js` once from the repository root. All 384 passed with zero failures, cancellations or skips. One `npm.cmd --prefix frontend run build` succeeded with Vite 8.4.2 and 191 modules transformed. Both commands used existing dependencies. No live provider or browser checks were run.
+
+| Plan reference | Review and evidence |
+|---|---|
+| Pages 4 and 6 | Locked Hardhat 3 and ethers v6 toolchain reproduced the Sprint 2 local tests. Node's built-in runner invokes Hardhat directly without another test framework. |
+| Pages 5 and 7 | The digest keys a private mapping. C01–C05 confirmed missing-record defaults, registration, lookup, sender and block time. The contract stores no report and exposes no update or removal operation. Knowledge of the digest allows first registration and does not prove authorship, ownership or truth. |
+| Pages 7 and 10 | C06–C09 confirmed rejection for both wallets and preservation of every original field. C10 and C11 covered independent keys and the zero digest. All observed local outcomes matched the test plan. |
+| Pages 5–7 and 10 | Sepolia registration, references, wallet/network feedback and rechecking an imported report against a live record remain outside B09. Local tests do not establish end-to-end Sepolia behavior. |
+
+- Open warnings — npm again reported four high-severity findings. The earlier detailed audit identified Zod 3.25.76 (GHSA-mrhx-c7xc-m3w5) and proposed a breaking Hardhat downgrade. npm also warned about esbuild 0.28.2 postinstall approval. No forced fix or policy change was applied. Track compatible fixes. Windows EDR and OneDrive limitations remain, but the verified Linux workflow avoids both.
+- No technical blocker identified for local B09 acceptance. Developer review of the complete change set remains pending. Earlier school approval of Alchemy is a separate open project dependency. No Sepolia deployment, B10 work, commit or push.

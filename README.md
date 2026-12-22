@@ -382,7 +382,63 @@ The developer reported all 11 checks passed on 2026-12-21. To reproduce them, st
 
 The automated checks also cover ERC-20 precision, both sequence legs and the separate fund continuity limitation. See [DEVLOG.md](DEVLOG.md) for the R01–R24 results and review scope.
 
+## Local contract registry (B09)
+
+[EvidenceRegistry.sol](blockchain/contracts/EvidenceRegistry.sol) accepts a 32-byte digest. The B08 report stays local. The browser does not yet call this contract.
+
+- `register(bytes32 digest)` uses the digest as the unique key. The first successful call records the caller (`msg.sender`) and the registration block time (`block.timestamp`, Unix seconds). Every later attempt for that digest reverts with `Digest already registered`. There is no update or delete function.
+- `lookup(bytes32 digest)` returns `(exists, submitter, timestamp)`. An absent key returns false, the zero address and zero. The explicit flag also allows registration of the all-zero digest.
+- Anyone who knows a digest can register first. The contract accepts arbitrary digests and cannot establish authorship, ownership, factual accuracy or report creation time. The registration block time is separate from the report's `verifiedAt`.
+
+### Reproduce the local contract tests
+
+Use Ubuntu 24.04 on WSL 2 with an ext4 home directory and Linux Node.js 24.21.0 installed through NVM (npm 11.19.0). Start Ubuntu Bash at the EvidenceCheck repository root. The following subshell prints a new temporary directory and copies only five inputs into it. Keep edits in the original repository. Run the entire block again for a fresh build. npm and Hardhat may need network access for packages and compiler downloads. No wallet, provider credentials or running server are required.
+
+**Keep blockchain installations outside OneDrive.** On the tested machine Windows Smart App Control blocked the Windows EDR binary. Earlier installs on the Windows mount encountered file locks and permission errors. Leave the incomplete Windows `blockchain/node_modules` unused. The Linux workflow keeps dependencies, artifacts and build output off the synchronized drive.
+
+```bash
+(
+  set -eu
+  src=$PWD/blockchain
+  export PATH=$HOME/.nvm/versions/node/v24.21.0/bin:/usr/bin:/bin
+  cd "$HOME"
+  test "$(findmnt -no FSTYPE -T .)" = ext4
+  test "$(node -p process.platform)" = linux
+  which node npm
+  node -v
+  npm -v
+  work=$(mktemp -d "$HOME/evidencecheck-b095.XXXXXXXX")
+  cd "$work"
+  pwd
+  mkdir contracts test
+  files="package.json package-lock.json hardhat.config.js contracts/EvidenceRegistry.sol test/EvidenceRegistry.test.js"
+  for f in $files; do cp "$src/$f" "$f"; done
+  test "$(npm prefix)" = "$work"
+  npm ci --no-fund
+  npm ls --depth=0
+  npm ls @nomicfoundation/edr-linux-x64-gnu zod
+  ./node_modules/.bin/hardhat compile
+  node --test test/EvidenceRegistry.test.js
+  for f in $files; do cmp "$src/$f" "$f"; done
+  echo "All five files match"
+)
+```
+
+On 2026-12-22 Hardhat 3.25.0 compiled one Solidity source with solc 0.8.30 (Prague). The [Node.js tests](blockchain/test/EvidenceRegistry.test.js) used hardhat-ethers 4.2.3, ethers 6.18.0 and Linux x64 GNU EDR 0.27.2. All 11 passed on isolated in-memory networks. The final comparisons confirmed that the five inputs still matched the repository.
+
+| Tests | Verified behavior |
+|---|---|
+| C01–C05 | Missing record, successful registration, lookup, caller address and timestamp from the receipt's block |
+| C06–C09 | Same-wallet and other-wallet retries rejected with the expected reason, all original fields preserved |
+| C10–C11 | Independent digests for one wallet and registration of the zero digest |
+
+### Dependency warnings
+
+npm reported four high-severity findings in the Hardhat dependency tree. The earlier detailed audit traced them to [Zod 3.25.76](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The suggested forced fix would downgrade Hardhat to version 2. Keep the lockfile and review compatible fixes separately. npm also flagged the esbuild 0.28.2 postinstall script as lacking explicit approval under `allowScripts`. No approvals or dependency versions were changed.
+
 ## Current development status
+
+**B09 – Local registry verification passed.** The clean WSL build passed 11/11 contract tests. The existing 384/384 application tests and the Vite production build passed. Developer review remains pending. Sepolia deployment, wallet interaction and browser integration belong to B10.
 
 **B08 – Local reports and digest verification passed all documented checks.** The developer confirmed [11 manual checks](#b08-manual-browser-tests). After the submitted-reference change, 384/384 automated tests passed and the production build passed. Developer review and school approval of Alchemy remain pending.
 
