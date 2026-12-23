@@ -1,5 +1,7 @@
 import { isTokenContract } from './etherscan.js'
 
+class ArchiveRequestError extends Error {}
+
 function isHash(value) {
   return typeof value === 'string' && /^0x[0-9a-f]{64}$/i.test(value)
 }
@@ -29,7 +31,7 @@ async function rpc(url, id, method, params) {
     return body.result
   } catch {
     // Transport errors and provider messages can contain credentials.
-    throw new Error('Archive RPC request failed')
+    throw new ArchiveRequestError('Archive RPC request failed')
   }
 }
 
@@ -45,13 +47,23 @@ async function decimalsAt(url, id, contract, blockHash) {
 export async function getHistoricalTokenDecimals(contract, tx) {
   if (!isTokenContract(contract)) throw new TypeError('Invalid token contract address')
   const metadata = { contract, source: 'Ethereum Archive RPC', decimals: null, verified: false }
-  const unavailable = reason => ({ ...metadata, reason })
   const endpoint = process.env.ETHEREUM_ARCHIVE_RPC_URL?.trim()
-  if (!endpoint) return unavailable('Archive RPC is not configured.')
+  if (!endpoint) return { ...metadata, reason: 'Archive RPC is not configured.' }
   const url = URL.parse(endpoint)
   if (url?.protocol !== 'https:') throw new Error('Invalid archive RPC configuration')
-  if (url.hostname === 'eth-mainnet.g.alchemy.com') metadata.source = 'Alchemy Ethereum Archive RPC'
+  const alchemy = url.hostname === 'eth-mainnet.g.alchemy.com'
+  if (alchemy) metadata.source = 'Alchemy Ethereum Archive RPC'
+  try {
+    return await readPrecision(url, metadata, tx)
+  } catch (error) {
+    if (!alchemy || !(error instanceof ArchiveRequestError)) throw error
+    return { ...metadata, reason: 'Historical precision unavailable.' }
+  }
+}
 
+async function readPrecision(url, metadata, tx) {
+  const { contract } = metadata
+  const unavailable = reason => ({ ...metadata, reason })
   const height = quantity(tx?.blockNumber)
   const index = quantity(tx?.transactionIndex)
   if (quantity(tx?.chainId) !== 1n || !height || index === null || !isHash(tx.hash) || !isHash(tx.blockHash)) {

@@ -101,6 +101,42 @@ for (const [parent, current, expected] of [
   })
 }
 
+test('Alchemy rate limit retains Etherscan evidence but cannot establish token amount', async t => {
+  t.mock.property(process, 'env', {
+    ETHERSCAN_API_KEY: 'test', ETHEREUM_ARCHIVE_RPC_URL: 'https://eth-mainnet.g.alchemy.com/v2/private-path'
+  })
+  const event = { ...log, ...position, transactionHash: hash }
+  const primary = [transaction, { ...receipt, logs: [event] }, block]
+  t.mock.method(globalThis, 'fetch', async url => url.hostname === 'api.etherscan.io'
+    ? Response.json({ result: primary.shift() }) : new Response('private-path', { status: 429 }))
+  const response = await localFetch(base + tokenPath)
+  assert.equal(response.status, 200)
+  const data = await response.json()
+  assert.deepEqual(data.receipt.logs, [event])
+  assert.equal(data.token.decimals, null)
+  assert.ok(!JSON.stringify(data).includes('private-path'))
+  const result = verifyDirectErc20({
+    type: 'direct', asset: 'ERC-20', contract, hash, amount: '100',
+    sender: '0x' + event.topics[1].slice(-40), recipient: '0x' + event.topics[2].slice(-40),
+    start: '1970-01-01T00:00', end: '1970-01-02T00:00'
+  }, data)
+  assert.equal(result.outcome, 'Insufficient evidence')
+  assert.equal(result.checks.amount, null)
+  assert.match(result.reason, /decimals/)
+})
+
+test('Etherscan rate limit on token lookup remains a 502 before Alchemy', async t => {
+  t.mock.property(process, 'env', {
+    ETHERSCAN_API_KEY: 'test', ETHEREUM_ARCHIVE_RPC_URL: 'https://eth-mainnet.g.alchemy.com/v2/test'
+  })
+  const outbound = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 429 }))
+  const response = await localFetch(base + tokenPath)
+  assert.equal(response.status, 502)
+  assert.deepEqual(await response.json(), { error: 'Could not retrieve transaction data.' })
+  assert.equal(outbound.mock.callCount(), 1)
+  assert.equal(outbound.mock.calls[0].arguments[0].hostname, 'api.etherscan.io')
+})
+
 test('preserves contradictory logs on failed execution and skips metadata', async t => {
   const logs = [null, { data: '0x' }, log]
   const outbound = simulate(t, transaction, { ...receipt, status: '0x0', logs }, block)

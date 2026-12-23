@@ -12,8 +12,8 @@ const block = {
 }
 const six = '0x' + '6'.padStart(64, '0')
 
-function simulate(t, results) {
-  t.mock.property(process, 'env', { ETHEREUM_ARCHIVE_RPC_URL: 'https://eth-mainnet.g.alchemy.com/v2/test-only' })
+function simulate(t, results, endpoint = 'https://eth-mainnet.g.alchemy.com/v2/test-only') {
+  t.mock.property(process, 'env', { ETHEREUM_ARCHIVE_RPC_URL: endpoint })
   const calls = []
   t.mock.method(globalThis, 'fetch', async (_, options) => {
     const call = JSON.parse(options.body)
@@ -90,8 +90,30 @@ for (const [name, failure] of [
   ['timeout', new Error('test-only')], ['rate limit', new Response('test-only', { status: 429 })],
   ['access denied', Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'test-only' } })]
 ]) {
-  test('sanitizes ' + name, async t => {
-    simulate(t, [failure])
-    await assert.rejects(getHistoricalTokenDecimals(contract, tx), { message: 'Archive RPC request failed' })
+  test('Alchemy ' + name + ' leaves precision unavailable without exposing details', async t => {
+    const calls = simulate(t, [failure])
+    const token = await getHistoricalTokenDecimals(contract, tx)
+    assert.equal(token.source, 'Alchemy Ethereum Archive RPC')
+    assert.equal(token.verified, false)
+    assert.equal(token.decimals, null)
+    assert.ok(!JSON.stringify(token).includes('test-only'))
+    assert.equal(calls.length, 1)
+  })
+}
+
+test('other archive provider transport errors remain sanitized technical errors', async t => {
+  simulate(t, [new Error('private')], 'https://example.invalid/private')
+  await assert.rejects(getHistoricalTokenDecimals(contract, tx), { message: 'Archive RPC request failed' })
+})
+
+for (const stage of [2, 3, 4]) {
+  test('Alchemy failure at request ' + stage + ' stops without a latest-state fallback', async t => {
+    const calls = simulate(t, [...['0x1', block, six].slice(0, stage - 1), new Response(null, { status: 401 })])
+    const token = await getHistoricalTokenDecimals(contract, tx)
+    assert.equal(token.verified, false)
+    assert.equal(token.decimals, null)
+    assert.equal(calls.length, stage)
+    assert.deepEqual(calls.slice(2).map(call => call.params[1]),
+      [block.parentHash, block.hash].slice(0, stage - 2).map(blockHash => ({ blockHash, requireCanonical: true })))
   })
 }
