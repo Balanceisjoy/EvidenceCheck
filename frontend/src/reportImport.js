@@ -3,7 +3,7 @@ import { validateReport } from './reportValidation.js'
 import { hashReport } from './reportHash.js'
 
 // Inspect decoded property names before JSON.parse could overwrite duplicates.
-function parseReport(text) {
+export function parseStrictJson(text) {
   const stack = []
   function enter(keys) {
     if (stack.length >= 32) throw new Error('JSON exceeds 32 nesting levels.')
@@ -23,7 +23,7 @@ function parseReport(text) {
       keys.add(name)
     },
     onLiteralValue(value, offset, length) {
-      // Version 1 uses only small integer tokens. Avoid rounding into a valid field.
+      // Reports and references use only small integer tokens. Avoid rounding into a valid field.
       if (typeof value === 'number' && String(value) !== text.slice(offset, offset + length)) {
         throw new Error('Expected exact integer fields in the report.')
       }
@@ -47,7 +47,7 @@ export async function importReport(file) {
   } catch {
     throw new Error('Invalid UTF-8.')
   }
-  const report = parseReport(text)
+  const report = parseStrictJson(text)
   if (report && Object.hasOwn(report, 'schemaVersion') && report.schemaVersion !== 1) {
     throw new Error('Unsupported report version.')
   }

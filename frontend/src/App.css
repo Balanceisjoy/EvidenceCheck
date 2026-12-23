@@ -53,7 +53,7 @@ label {
   margin-bottom: .3rem;
 }
 
-input, select, button {
+input, select, textarea, button {
   font: inherit;
   color: inherit;
   background: white;
@@ -127,3 +127,7 @@ button:disabled { background: #50677b; cursor: wait; }
 .identifier button:hover { background: #e2f1f0; }
 .references { padding: .6rem; background: white; border-radius: 6px; }
 .mismatch { color: #a71a29; }
+.wallet code { overflow-wrap: anywhere; }
+.wallet [role="status"] { margin-top: 0; }
+.wallet button:disabled { cursor: not-allowed; }
+.wallet [role="status"]:empty { display: none; }

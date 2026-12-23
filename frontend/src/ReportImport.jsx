@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { compareDigest, importReport } from './reportImport.js'
+import { ReportRecheck } from './ReportRecheck.jsx'
 
 export function ReportImport() {
   const latest = useRef(0)
@@ -17,7 +18,7 @@ export function ReportImport() {
     try {
       const data = await importReport(file)
       if (request !== latest.current) return
-      setImported(data)
+      setImported({ ...data, request })
       setMessage('')
     } catch (error) {
       if (request === latest.current) setMessage(error.message)
@@ -28,7 +29,7 @@ export function ReportImport() {
   return (
     <section className="import">
       <h2>Import JSON report</h2>
-      <p>The file stays on this device. No blockchain lookup is performed.</p>
+      <p>The file stays on this device. Import and local digest comparison work offline.</p>
       <div>
         <label htmlFor="report-file">Local JSON file · up to 1 MiB</label>
         <input id="report-file" type="file" accept=".json,application/json" onChange={selectFile} />
@@ -55,6 +56,7 @@ export function ReportImport() {
           </strong>
         </div>
         <p>A match confirms agreement with the supplied digest. It does not prove factual accuracy or authorship.</p>
+        <ReportRecheck key={imported.request} report={imported.report} />
       </section>}
     </section>
   )

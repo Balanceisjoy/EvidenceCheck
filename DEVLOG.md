@@ -652,3 +652,192 @@ Run in Ubuntu Bash from the existing repository root. The subshell stops on erro
 
 - Open warnings — npm again reported four high-severity findings. The earlier detailed audit identified Zod 3.25.76 (GHSA-mrhx-c7xc-m3w5) and proposed a breaking Hardhat downgrade. npm also warned about esbuild 0.28.2 postinstall approval. No forced fix or policy change was applied. Track compatible fixes. Windows EDR and OneDrive limitations remain, but the verified Linux workflow avoids both.
 - No technical blocker identified for local B09 acceptance. Developer review of the complete change set remains pending. Earlier school approval of Alchemy is a separate open project dependency. No Sepolia deployment, B10 work, commit or push.
+
+### 2026-12-22 – B10.1 – Dependency review and temporary risk acceptance
+
+- The developer explicitly accepted the Zod risk temporarily for controlled local development and Sepolia testing only. The npm lockfile audits reported four high findings in blockchain tied to Zod 3.25.76 (GHSA-mrhx-c7xc-m3w5) and zero in frontend. Excessive validation input can exhaust memory in the tooling process. Hardhat and hardhat-ethers still require Zod 3. No compatible fix was identified. No forced downgrade, dependency override or esbuild script approval was applied.
+- Use reviewed local inputs and a trusted RPC endpoint. Reassess when compatible fixes appear or before expanding usage. The separate school decision on Alchemy archive access remains pending. Sepolia does not require archive access. Confirm any provider approval requirements before live use.
+
+### 2026-12-22 – B10.2 – Safe deployment preparation
+
+- Codex added blockchain/scripts/deploy.js, blockchain/test/deploy.test.js and README instructions. The script reuses ethers and the Hardhat artifact. It requires explicit opt-in, an HTTPS endpoint, an absolute encrypted keystore path and non-terminal password input. It queries eth_chainId before credential access, pins the transaction to Sepolia (11155111), suppresses raw provider and signer errors and checks the receipt after one confirmation.
+- Windows Node.js 24.21.0 from the repository root: node --test --test-isolation=none blockchain/test/deploy.test.js passed 4/4. D01 covered missing configuration, opt-in, HTTPS, path and terminal guards. D02 rejected Mainnet, a local chain and malformed replies without starting deployment. D03 checked error redaction. D04 simulated successful and failed receipts. Running node blockchain/scripts/deploy.js without arguments also stopped at the opt-in guard.
+- Tests replaced the connection with a stub. A separate offline ethers provider check confirmed the static chain ID setting. No real RPC, keystore decryption, signing, wallet creation or deployment. Reused B09 and migration results. No changes to dependencies, Hardhat configuration, contract or application.
+- Next: developer review. Before separately authorized B10.3, verify the provider, artifact, protected test account, balance and fees. Independently confirm deployed bytecode and lookup after deployment.
+
+### 2026-12-22 – B10.3A – Sepolia RPC readiness
+
+- The developer approved B10.2. Codex verified https://ethereum-sepolia-rpc.publicnode.com against [PublicNode's Sepolia listing](https://ethereum.publicnode.com/?sepolia=). At 07:52:21 UTC, unauthenticated HTTPS JSON-RPC POST requests returned HTTP 200. eth_chainId returned 0xaa36a7 (11155111). eth_getBlockByNumber with ["latest", false] returned block 12388371 (0xbd0813), timestamp 2026-12-22 07:52:12 UTC, 194 transactions.
+- At 07:52:41 UTC, https://sepolia.drpc.org returned HTTP 200 for eth_getBlockByNumber with ["0xbd0813", false]. Number, timestamp, transaction count and both hashes matched. The initial alternate hostname ethereum-sepolia.drpc.org returned HTTP 404 and was discarded.
+- Block hash: `0xcf01a347529133ad29047c00a91ec313dd1a8ed3ffe12d1efae89e1763f333b0`. Parent hash: `0x8da3085b24ad5ed75d577120a27824eeab21008b304fe4bb32c73a2c51d83ce2`.
+- CORS probe using Node fetch with Origin http://localhost:5173: OPTIONS requested POST and content-type. HTTP 204 allowed GET, HEAD, OPTIONS, POST and content-type. Preflight and both JSON POST responses included Access-Control-Allow-Origin: * and Access-Control-Allow-Credentials: true. Use requests without credentials, since wildcard origin does not support credentialed browser access. Header compatibility passed. Actual browser integration remains untested.
+- This sample confirms read access at one point in time. It does not establish finality, independent upstream infrastructure, uptime, rate limits or transaction support. The provider can observe request metadata and public query parameters. Recheck the chain and provider availability before any separately approved deployment. No wallet, keys, transactions, dependency changes or deployment.
+
+### 2026-12-22 – B10.3B – Manual wallet creation procedure prepared
+
+- The developer approved B10.3A. Codex prepared blockchain/scripts/create-sepolia-wallet.sh and manual README instructions. The script requires explicit opt-in and matching nonempty hidden inputs. It pipes the password to ethers, creates a fresh private directory (700), writes encrypted JSON exclusively (600) and prints only the public address on success.
+- In the B09.5 WSL workspace, Bash syntax and both embedded Node module syntax checks passed. Invoking without the flag stopped before prompting. Linux Node 24.21.0 resolved the ESM ethers import to the local package and reported 6.18.0, matching the manifest and lockfile. A separate CommonJS version probe reported 6.17.0. The script uses ESM only.
+- Preparation only. No existing wallets or credentials accessed. Creation, password entry, encryption and resulting file permissions remain untested pending developer review and manual execution. No installation, deployment, commit or push.
+
+### 2026-12-22 – B10.3C – Read-only deployment preflight
+
+- The developer reported creating the dedicated wallet (directory 700, file 600) and receiving a Google Cloud Faucet success notice. Codex checked only public address `0x1D35b2E18936a0e792624f6fEee5A70c58d9154b`. Neither the keystore nor credentials were accessed. The balance confirms funding, not its source or control of the address.
+- In the B09.5 WSL workspace, cmp matched the Solidity source, Hardhat config, manifest and lockfile against the repository at HEAD 7c33f7f. The sole source embedded in Hardhat's standard JSON input matched the Solidity file. Recompiling that input in memory with cached native solc 0.8.30+commit.73712a01 (Prague) reproduced the artifact ABI, creation bytecode (972 bytes) and runtime bytecode (944 bytes) exactly.
+- Keccak-256 creation: `0x4343720802bc3fe7cd490a462727f89b41e20bfb5d6735e25ecc374b48274e1d`. Expected runtime: `0x3e34adef05b34cd2ae1c5afdc5250fe1d678dedc4fd25bb0bba22d186a04a15e`.
+- First PublicNode sample at 08:06:47 UTC, block 12388440: 0.05 Sepolia ETH, 1,681,672 gas and 109,379 wei/gas. Cross-check at 08:07:09–11 UTC: https://sepolia.drpc.org and https://ethereum-sepolia-rpc.publicnode.com both returned chain 11155111, block 12388442 (`0xc62764dcdaf80e65dedc1d7d915e588c023d6b369704f3e0a1b03c976a87adbf`), balance 0.05 ETH at that height, empty account code and pending nonce 0.
+- Both providers returned 1,681,672 gas for eth_estimateGas with the public sender, artifact creation bytecode, zero value and no recipient. Base fee 106,431 plus suggested priority fee 2 matched eth_gasPrice of 106,433 wei/gas. Estimated cost 0.000000178985395976 ETH. At twice base plus tip (212,864 wei/gas), the estimated gas limit would require 0.000000357967428608 ETH, leaving 0.049999642032571392 ETH. Sufficient at sampling time. Actual gas and fees may change. The script obtains fresh estimates and does not enforce this sample as a spending cap.
+- No signing, transaction submission or deployment. Developer approval pending.
+
+#### Manual deployment only after separate approval
+
+Recheck network, balance, fees and account activity immediately beforehand. Confirm the keystore belongs to the public address above using your saved creation result. The script does not check the signer address or pause before sending. Use a private WSL terminal without recording. Stop if anything differs. The following block sends a real Sepolia deployment when run.
+
+```bash
+(
+  set +x
+  set -euo pipefail
+  ulimit -c 0
+  unset NODE_OPTIONS NODE_DEBUG password
+  cd "$HOME/evidencecheck-b095.zQvSzbxI"
+  export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$PATH"
+  src=/mnt/c/Users/aamod/source/EvidenceCheck/blockchain/scripts/deploy.js
+  mkdir -p scripts
+  cp -n "$src" scripts/deploy.js
+  cmp "$src" scripts/deploy.js
+  sha256sum -c <<'CHECK'
+412407156dc0d9d30ef43b86e3161e4f7d707e6a73ad58eeefbcd0907836e2c8  artifacts/contracts/EvidenceRegistry.sol/EvidenceRegistry.json
+b18eb86217940058ad6454587e3352e97039077bd22b344a6b5f2d01e3fa6380  scripts/deploy.js
+CHECK
+  export SEPOLIA_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
+  export SEPOLIA_KEYSTORE="$HOME/.evidencecheck-sepolia/deployer.json"
+  IFS= read -rs -p "Keystore password: " password </dev/tty
+  printf '\n' >&2
+  printf '%s' "$password" | node scripts/deploy.js --deploy-sepolia
+)
+```
+
+Save the public transaction hash immediately. After confirmation record the contract address and block. Independently verify receipt status, sender, runtime hash and lookup. On any failure or timeout check account activity before retrying.
+
+### 2026-12-22 – B10.3E – Independent Sepolia deployment verification
+
+The developer manually deployed EvidenceRegistry. At 08:14:52 UTC Codex independently queried https://ethereum-sepolia-rpc.publicnode.com and https://sepolia.drpc.org using read-only JSON-RPC. Both reported head 12388480 and agreed on every field below.
+
+| Check | Observed result |
+|---|---|
+| eth_chainId and transaction chain ID | 11155111 (Ethereum Sepolia) |
+| eth_getTransactionByHash and eth_getTransactionReceipt | Both identified `0xc6998a859f9b7d1c5a6e03521816d9cab00ca8dfed692dcc3aaf161713c36d05` |
+| Sender in transaction and receipt | `0x1D35b2E18936a0e792624f6fEee5A70c58d9154b` |
+| Creation | Null recipient, nonce 0, value 0, receipt status 1 |
+| Contract address | `0xD35C872A6Bd7D36065c36EE2b54e807561B0953C` |
+| Block in transaction and receipt | 12388467, `0x8fa3c904796f3f832154749e5727b0431f3c7eeda015e82a93ffd197ed91d07e` |
+| Actual fee | 1,667,272 gas × 119,562 wei/gas = 199,342,374,864 wei (0.000000199342374864 Sepolia ETH) |
+| eth_getBalance | 0.05 ETH at 12388466, 0.049999800657625136 ETH at both 12388467 and 12388480. The decrease exactly matched the fee. |
+
+- The WSL artifact SHA-256 matched B10.3C (`412407156dc0d9d30ef43b86e3161e4f7d707e6a73ad58eeefbcd0907836e2c8`). Transaction input matched its 972-byte creation code. At block 12388480 eth_getCode matched its 944-byte runtime byte for byte, Keccak-256 `0x3e34adef05b34cd2ae1c5afdc5250fe1d678dedc4fd25bb0bba22d186a04a15e`.
+- At the same block, eth_call using the artifact ABI for lookup(bytes32) with 32 zero bytes returned exists=false, submitter=0x0000000000000000000000000000000000000000 and timestamp=0 on both endpoints. This confirms absence for that digest only.
+- No keystore access, signing, registration or redeployment. No finality check or explorer source publication. Await developer review before wallet integration.
+
+### 2026-12-22 – B10.4 – Optional MetaMask connection
+
+- The developer approved B10.3. Codex added WalletConnection.jsx after report import, wallet.js and focused tests. The wallet owns its state outside the verification form. Only a click requests eth_requestAccounts from the injected window.ethereum provider with the MetaMask marker. No automatic connection or network switch. The marker is a compatibility hint and cannot authenticate the extension. Multiple-provider selection is outside this step.
+- After approval, eth_accounts and eth_chainId supply the selected address and network. Only a valid account on chain 11155111 gets isSepolia=true. Account and chain events immediately clear the previous result while refreshing. A revision counter discards superseded replies. Disconnect, revoked access, errors and unmount invalidate the session and remove its listeners. B10.5 must recheck the account and network immediately before any registration.
+- Windows Node 24.21.0: node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js passed 393/393, including nine new tests in frontend/test/wallet.test.js. Static rendering covered the separate button, form and import. Mock provider cases covered missing or incompatible injection, allowed methods, cancellation, errors, changes, late replies, disconnection and cleanup. npm.cmd --prefix frontend run build passed (Vite 8.4.2, 193 modules). No new dependencies, signing, transactions or registration.
+- Pending developer browser checks: load without a prompt, try missing MetaMask, reject then retry, confirm the full address, switch between Mainnet and Sepolia, change accounts, revoke site access and reconnect. Verify that wallet changes preserve the claim, result, export and imported report. Automated checks used no live wallet.
+
+### 2026-12-22 – B10.4 acceptance and B10.5 – Optional digest submission
+
+- The developer approved B10.4 and reported 11/11 manual browser tests passed. W01–W04 passed for no automatic prompt, missing MetaMask, rejected access and Sepolia connection. W05–W09 passed for Mainnet switch, Sepolia return, account change, revocation and reconnection. W10–W11 passed for export/import without a wallet and preserved results on network changes.
+- Codex added registry.js and connected Register digest to the completed export in WalletConnection.jsx. The existing verification abort signal invalidates the export on edits and new lookups. The app recalculates the digest from the immutable file, checks the account and Sepolia chain, calls lookup on the B10.3E address and rechecks the account, chain, provider session and report before requesting register(bytes32). No JSON or timestamp changes.
+- A synchronous lock prevents parallel requests. Rejection releases the lock for explicit retry. Existing records, duplicate reverts, submissions and ambiguous send errors block repeat submissions for that digest until page reload. A wallet prompt already handed to MetaMask cannot be withdrawn by the app. Reject it if the selection changes. The contract still enforces uniqueness across tabs and users.
+- Windows Node 24.21.0: node --test --test-isolation=none frontend/test/registry.test.js passed 7/7. Mock tests checked exact calldata, preservation, double clicks, stale reports and wallet changes, duplicates, malformed responses, cancellation and send failures. The full node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js run passed 400/400 with zero skips. npm.cmd --prefix frontend run build passed (Vite 8.4.2, 194 modules).
+- No live registration, signing, contract or dependency changes. Await developer review. Receipt confirmation and registration references remain for B10.6.
+
+### 2026-12-22 – B10.5 correction – Completed report lifetime
+
+- Developer review identified that App cleared the controller when verification finished. The earlier stale-report test manually aborted a signal and missed this lifecycle error. Before the fix, editing the form during a delayed lookup produced one unexpected mock eth_sendTransaction request.
+- App now retains the controller after completion. resetFeedback synchronously aborts it on a form change or a new submission before validation. Only the current verification can clear loading. Export generation and wallet logic are unchanged.
+- The new registry.test.js regression exercises App's submit and change handlers, the completed export passed to WalletConnection and the registration checks. Vite substitutes in-memory React hooks. FormData, evidence retrieval and the wallet provider are simulated. Both paths invalidated the signal immediately and produced zero send requests when the lookup resumed. Resubmission produced a new active signal.
+- Windows Node 24.21.0: focused registry tests passed 8/8. The full node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js run passed 401/401 with no skips. npm.cmd --prefix frontend run build and git diff --check passed. No live wallet or browser test. Already opened wallet prompts still require manual rejection. Await developer review.
+
+### 2026-12-22 – B10.6 – Registration confirmation and reference
+
+- The developer approved the B10.5 lifecycle correction. Codex updated registry.js and WalletConnection.jsx to retain each submitted hash, original sender and digest independently of the current form and wallet. Entries live in page memory only. RegistrationStatus.jsx reuses the copy control from Result.jsx.
+- confirmation.js reads PublicNode Sepolia once per submission and on explicit status checks. It verifies chain ID, transaction and receipt identity, sender, destination, exact register calldata, execution status and block identity. A lookup at the receipt block must confirm existence, submitter and block timestamp. One inclusion check does not establish finality. A provider unable to serve the block can return an unavailable result.
+- Pending, failed, unavailable and mismatched results produce no reference. Confirmation enables copying a separate JSON object with chainId, contractAddress, digest and transactionHash. No report mutation, automatic resubmission or wallet fallback.
+- Windows Node 24.21.0: node --test --test-isolation=none frontend/test/confirmation.test.js frontend/test/registry.test.js passed 16/16 with mocks. After tightening block validation, node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js passed 409/409 with no skips. npm.cmd --prefix frontend run build passed (Vite 8.4.2, 196 modules). Tests included context changes during approval, exact reference fields, pending rechecks, failed receipts, RPC errors and mismatched transaction or lookup data.
+- No live registration, browser clipboard testing, dependency changes or B10.7 work. Await developer review.
+
+### 2026-12-22 – School approval and historical ERC-20 precision
+
+- The developer confirmed school approval on 22 December 2026. This resolves earlier pending approval entries. Alchemy supplements Etherscan only for historical Mainnet token precision. Etherscan remains the primary transaction, receipt, log and timestamp source. Use public blockchain data and backend-only credentials within the confirmed free allowance. No paid services or scope expansion.
+- Codex corrected backend/src/archiveRpc.js. A request failure at the configured Alchemy Mainnet host now leaves decimals null and precision unverified. The existing ERC-20 verifier then returns Insufficient evidence. There is no current-state fallback. An Etherscan technical error still gives HTTP 502 without a verdict. Other archive providers retain their existing technical error handling.
+- Seven Alchemy regression cases reproduced the original failure. After correction, Windows Node 24.21.0 passed 63/63 tests with node --test --test-isolation=none backend/test/archiveRpc.test.js backend/test/server.test.js backend/test/etherscan.test.js and 415/415 with node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js. Mocked cases covered timeout, rate limit, access denial, block lookup and failures at both historical boundaries. The endpoint test retained receipt logs and left the amount check unresolved. A separate token-route test confirmed Etherscan HTTP 429 still gives HTTP 502 without an Alchemy request.
+
+#### Findings for the final report
+
+- Reused B05 live T02: TX2 supported the 100 USDC claim with six matches. Alchemy returned six decimals at blocks 25523469 and 25523470. B08 independently recorded 100000000 base units and a 3798-byte JSON file. The exported report preserved its digest through import and reformatting. Changing the amount broke the match.
+- Agreement at the two canonical block boundaries supports this conversion but cannot exclude a temporary change within the block. Missing historical precision leaves the claim unresolved. The simulated outage tests establish this behavior without deliberately disrupting the live service.
+- Evidence still needed: no separate migration M05 live T02 record was located in the repository or the M05 WSL build workspace. The earlier B05 and B08 manual checks named M05 are unrelated. The single post-correction live T02 check is pending confirmation of free capacity for up to three Etherscan and four Alchemy requests. No live calls were made during this review.
+
+### 2026-12-22 – Post-correction live T02 – PASS
+
+- Before the run the developer confirmed both dashboards: Alchemy 1,794 of 30,000,000 CU used and Etherscan FREE API PLAN with 99,988 daily calls remaining. These are pre-test figures. Actual CU consumption was not measured.
+- At 09:24:21 UTC Codex completed one Appendix B T02 check using the TX2 inputs from scripts/checkB08.mjs through lookupDirect and the corrected local backend. The full multi-case script was not run. TX2: `0x7cf858b6350d6b9eae281dfb84da0f880f3671b4af36d06b4887055530dd67d5`.
+- Enforced and observed exactly 3 Etherscan requests (transaction, receipt, block) and 4 Alchemy requests (chain ID, block and two canonical block-hash eth_call reads of decimals()). All seven responses and the backend returned HTTP 200. No redirects, retries, additional live tests or paid services.
+- Expected and observed **Supports** for 100 USDC on Ethereum Mainnet. Contract, sender, recipient, amount, execution and time window all matched. The event contained exactly 100000000 base units. Alchemy verified six decimals at both parent block 25523469 and transaction block 25523470. No current-state substitution.
+- Final report: the corrected success path agrees with B05 and B08. The offline outage regressions separately establish Insufficient evidence when historical precision cannot be retrieved. Two equal block-end readings cannot exclude a temporary intra-block change.
+
+### 2026-12-23 – Direct registration acceptance and B10.7 report recheck
+
+- The developer reported a successful live direct Sepolia registration and R01–R05 passed. The direct transaction hash was not supplied in this review. No new registration was attempted.
+- Separate R04 observation: [delegated transaction](https://sepolia.etherscan.io/tx/0x622b397a7560ba6415b1ececf73dc2adbdec6da8115f5c93cf1a9b1435308722) in block 12394527 was type 4 with a successful receipt. An earlier read-only diagnosis found that the digest was absent in the preceding block and registered to the expected sender in the execution block. The outer target was MetaMask Delegation Manager and the selector was 0xcef6d209. The internal call reached EvidenceRegistry, but the outer target, calldata and receipt destination failed the direct confirmation requirements. Delegated calls remain unsupported. No trace service or other RPC dependency was added.
+- Codex added ReportRecheck.jsx and recheck.js, reused strict duplicate-aware JSON parsing and the existing PublicNode reader, and retained every direct confirmation check. The saved four-field reference can be pasted or loaded as JSON. The latest lookup uses its original digest. The sender and timestamp must match the historical record and transaction block. Only a verified direct link permits a match or digest mismatch. A missing record, invalid reference and unavailable evidence have separate outcomes.
+- Original report text remains local and unchanged. Reference edits invalidate pending results. A newly loaded report resets the recheck panel. No wallet, signing or backend is required.
+- Windows Node 24.21.0: node --test --test-isolation=none frontend/test/recheck.test.js frontend/test/confirmation.test.js passed 13/13. The full node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js run passed 421/421 with zero skips. npm.cmd --prefix frontend run build passed (Vite 8.4.2, 198 modules). Tests used mock RPC responses, including malformed references, changed amounts, equivalent JSON formatting, missing data and delegated calls.
+- Await developer review and manual I01–I08 in README.md. No live B10.7 requests, new packages, transactions, commit or push.
+
+### 2026-12-23 – B10.7 I06 – Contract creation reference correction
+
+- The developer observed Evidence unavailable when using the registry deployment transaction hash. Both new mock regressions reproduced this independently for tx.to and receipt.to. Calling getAddress(null) threw before the direct-call mismatch could be reported.
+- confirmation.js now treats either explicit null destination as a mismatch, which recheckReport maps to Invalid reference. A missing receipt still follows the existing pending or unavailable path. All direct registration checks remain in place.
+- Both regressions failed before the fix and passed afterward. Node tests with --test-isolation=none passed 15/15 for confirmation and recheck and 423/423 across backend and frontend. The frontend production build passed. Manual browser retest of I06 remains pending.
+
+### 2026-12-23 – B10.8 – Final acceptance and scope review
+
+**Decision proposed: accept B10 for direct Sepolia registrations.** No unresolved implementation blocker was identified for that scope. Developer approval is pending. This entry closes the earlier pending I06 retest and records the direct transaction details supplied after B10.7.
+
+#### Live direct registration and manual results
+
+The developer reported W01–W11 (11/11), R01–R05 (5/5, direct workflow) and I01–I08 (8/8) passed. The fixture was the saved report with its separate registration reference. The following identifiers came from the developer, with no repeat live requests during B10.8.
+
+| Field | Direct registration |
+|---|---|
+| Network | Ethereum Sepolia, 11155111 |
+| Registry | `0xD35C872A6Bd7D36065c36EE2b54e807561B0953C` |
+| Transaction | [`0x00b3735b8588976aed81e2a9b8f0fcfd222d140a66901612942a2d25d3410d81`](https://sepolia.etherscan.io/tx/0x00b3735b8588976aed81e2a9b8f0fcfd222d140a66901612942a2d25d3410d81) |
+| Original digest | `0x0b9f1b72e38c7fab02e093b82c00a1e732fe43bd051958d3b7e37e520c5e0fec` |
+
+| Test | Developer action | Expected and observed | Result |
+|---|---|---|---|
+| I01 | Original report and correct reference | Direct registration verified and digest matched | Pass |
+| I02 | Modify whitespace | Canonical digest still matched | Pass |
+| I03 | Change the claim amount | Digest mismatch against the original registration | Pass |
+| I04 | Supply an unregistered digest | No record found | Pass |
+| I05 | Supply the wrong chain ID | Invalid reference | Pass |
+| I06 | Substitute the deployment transaction hash | Invalid reference after the null-destination fix. First run incorrectly returned unavailable. | Pass on retest |
+| I07 | Disconnect the network | Evidence unavailable | Pass |
+| I08 | Clear the reference during a pending check | No stale result appeared | Pass |
+
+#### Review against the approved plan
+
+- Pages 5–7: Mainnet evidence remains separate from Sepolia. Wallet access is explicit and optional. The current report file is hashed locally, checked for replacement and submitted as a digest only. The app checks account, chain and existing records before requesting a transaction. Cancellation, failure, pending and unavailable outcomes are separate. No automatic resend occurs.
+- Pages 5, 7 and 10: confirmation checks direct calldata, sender, target, successful receipt, block and registry data. Recheck needs no wallet. It uses the original digest for lookup, validates the referenced transaction and compares the recomputed report digest. I01 and I03 establish the required live recheck and changed-report detection. Automated tests also cover key order.
+- Pages 7 and 10: B09 C06–C09 established duplicate rejection for the original and a different wallet and preservation of the first record. B10.3E independently matched deployed runtime bytecode. Mock tests cover frontend duplicate prevention. The available R01–R05 summary does not separately identify two live wallet retries. No additional transactions were requested.
+- Final offline verification on Windows Node 24.21.0: `node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js blockchain/test/deploy.test.js` passed 427/427 (423 application and 4 deployment guard tests), zero failures or skips. `npm.cmd --prefix frontend run build` passed with Vite 8.4.2 and 198 modules. The 11/11 B09 Hardhat results were reused separately.
+
+#### Limitations and handover
+
+- The earlier type 4 EIP-7702 transaction is a separate successful on-chain write with an unsupported outer call. It is excluded from the direct pass. No checks were relaxed and no trace provider was added. Reject delegated prompts and review existing activity before retrying.
+- Confirmation checks inclusion only. PublicNode availability and historical state access affect rechecks. Page memory is temporary. Keep the report and trusted reference separately. A digest match cannot establish truth, authorship, ownership or the original verification time. The first submitter may be anyone who knows the digest.
+- B10.1's temporary Zod risk acceptance remains limited to controlled local development and Sepolia testing. The esbuild installation warning remains documented. The school approved Alchemy for Mainnet historical precision on 22 December. B11 evaluation and B12 handover remain separate.
+- Codex reviewed the implementation and consolidated evidence in README.md and DEVLOG.md. B10.8 introduced no runtime changes, dependencies, live tests, transactions or deployments. Await developer approval before version-control actions.

@@ -6,7 +6,7 @@ EvidenceCheck is a blockchain development degree project. The local web applicat
 
 ## Purpose
 
-Reviewers can export a verification report, inspect it locally and compare its digest with a separately saved reference. Registration and comparison against a Sepolia record are planned features.
+Reviewers can export a verification report, inspect it locally and compare its digest with a separately saved digest. They can also register the digest directly on Sepolia, copy a separate registration reference and recheck a saved report without connecting a wallet.
 
 ## Target audience
 
@@ -25,9 +25,9 @@ The project is intended for investigators, blockchain analysts and digital evide
 
 ## Project scope and limitations
 
-Verification will use public Ethereum Mainnet data and user-supplied transaction hashes. Automatic discovery, internal ETH transfers, longer paths, fund tracing, address ownership, identity attribution and external evidence collection are outside scope. A supported sequence establishes two transfers in order. Continuity of the same funds requires separate evidence.
+Verification uses public Ethereum Mainnet data and user-supplied transaction hashes. Automatic discovery, internal ETH transfers, longer paths, fund tracing, address ownership, identity attribution and external evidence collection are outside scope. A supported sequence establishes two transfers in order. Continuity of the same funds requires separate evidence.
 
-Sepolia report registration and integrity verification are mandatory project features. Users will choose whether to register each report. Reports will stay local, and each registration will record the digest, wallet address and block timestamp. A matching digest will confirm the report's integrity against its registration. The accuracy of the report and the submitter's identity require separate evidence. The application is planned to run without user accounts or a database.
+Users choose whether to register each report on Sepolia. Reports stay local. The registry records the digest, submitting wallet and block timestamp. A matching digest confirms integrity relative to a trusted registration. The accuracy of the report and the submitter's identity require separate evidence. The application runs without user accounts or a database.
 
 ## Planned technology stack
 
@@ -163,13 +163,15 @@ Editing any field clears feedback and cancels the browser request. Try editing w
 
 ## Optional historical ERC-20 precision (B05 backend)
 
-Etherscan remains the primary source for Mainnet transactions, receipts, logs and block times. The developer-approved extension adds a second provider only to establish historical token precision. School approval of this deviation is pending.
+**School approval received on 22 December 2026.** The developer confirmed approval to use Alchemy as a supplementary Ethereum Mainnet archive provider for historical ERC-20 precision. Etherscan remains the primary source for transactions, receipts, logs and block times. Use public blockchain data only, keep credentials on the backend and stay within the confirmed free allowance. No paid services or additional verification scope are authorized.
 
-1. Obtain an Ethereum Mainnet HTTPS endpoint from an archive provider such as Alchemy. It must support historical `eth_call` with [EIP-1898](https://eips.ethereum.org/EIPS/eip-1898) block hashes and `requireCanonical: true`.
+1. Use the approved Alchemy Ethereum Mainnet HTTPS endpoint. It must support historical `eth_call` with [EIP-1898](https://eips.ethereum.org/EIPS/eip-1898) block hashes and `requireCanonical: true`.
 2. Set `ETHEREUM_ARCHIVE_RPC_URL` in the backend process or add it to the existing ignored `backend/.env` file alongside the Etherscan key. Use the complete endpoint URL. Treat it as a secret. Keep it out of source control, browser configuration, shell history, screenshots and synced folders.
 3. Restart the backend with `npm start` from `backend/`. For a live TX2 check, open [the local TX2 evidence endpoint](http://127.0.0.1:3001/api/transactions/0x7cf858b6350d6b9eae281dfb84da0f880f3671b4af36d06b4887055530dd67d5?contract=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48). This returns evidence for the verifier. Inspect `token.parentDecimals`, `token.blockDecimals`, both block references and `token.verified`. Appendix B suggests 6 at both boundaries. This expectation is not used by the backend.
 
-The backend checks chain ID 1, the block number and hash and the transaction's position against Etherscan. It calls `decimals()` at the canonical parent and referenced block hashes. Only equal ABI uint8 results qualify. Missing configuration, unavailable historical state or different values leave precision unverified. There is no latest-state fallback. Transport and authentication failures return a generic HTTP 502.
+The backend checks chain ID 1, the block number and hash and the transaction's position against Etherscan. It calls `decimals()` at the canonical parent and referenced block hashes. Only equal ABI uint8 results qualify. Missing configuration, unavailable historical state or different values leave precision unverified. There is no latest-state fallback.
+
+If Alchemy cannot establish historical precision, including a timeout, authorization error or rate limit, the backend retains the Etherscan evidence and returns unverified precision with null decimals. The verifier reports **Insufficient evidence** and leaves the amount comparison unresolved. Etherscan technical failures still return HTTP 502 without a verdict. A failed transfer receipt remains a separate execution finding.
 
 Matching block-end states cannot rule out changes that occurred and reversed inside the block. The check relies on the RPC provider honoring both hash selectors. It does not replay the transaction or establish finality.
 
@@ -360,7 +362,7 @@ On 2026-12-20 the 383 existing tests passed. The final suite passed 384/384 incl
 | T06 / T08 | Reused live TX1 and fetched TX3. Sequence Supports, fund continuity Insufficient evidence. | 6,310 bytes |
 | T03 | Reused TX1 with a 5 ETH claim, Contradicts | 2,218 bytes |
 
-All four local File objects retained the original result and digest after import and reformatting. Changing the claimed amount produced a mismatch. Scans found no configured Etherscan key, archive URL or archive key in these exports. Repeating T01 with the same evidence produced identical findings and a new timestamp and digest. T09 missing evidence was tested offline. School approval of Alchemy remains pending.
+All four local File objects retained the original result and digest after import and reformatting. Changing the claimed amount produced a mismatch. Scans found no configured Etherscan key, archive URL or archive key in these exports. Repeating T01 with the same evidence produced identical findings and a new timestamp and digest. T09 missing evidence was tested offline.
 
 ### B08 manual browser tests
 
@@ -384,7 +386,7 @@ The automated checks also cover ERC-20 precision, both sequence legs and the sep
 
 ## Local contract registry (B09)
 
-[EvidenceRegistry.sol](blockchain/contracts/EvidenceRegistry.sol) accepts a 32-byte digest. The B08 report stays local. The browser does not yet call this contract.
+[EvidenceRegistry.sol](blockchain/contracts/EvidenceRegistry.sol) accepts a 32-byte digest. The browser uses its Sepolia deployment for optional registration and independent rechecks. The B08 report stays local.
 
 - `register(bytes32 digest)` uses the digest as the unique key. The first successful call records the caller (`msg.sender`) and the registration block time (`block.timestamp`, Unix seconds). Every later attempt for that digest reverts with `Digest already registered`. There is no update or delete function.
 - `lookup(bytes32 digest)` returns `(exists, submitter, timestamp)`. An absent key returns false, the zero address and zero. The explicit flag also allows registration of the all-zero digest.
@@ -436,11 +438,146 @@ On 2026-12-22 Hardhat 3.25.0 compiled one Solidity source with solc 0.8.30 (Prag
 
 npm reported four high-severity findings in the Hardhat dependency tree. The earlier detailed audit traced them to [Zod 3.25.76](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The suggested forced fix would downgrade Hardhat to version 2. Keep the lockfile and review compatible fixes separately. npm also flagged the esbuild 0.28.2 postinstall script as lacking explicit approval under `allowScripts`. No approvals or dependency versions were changed.
 
+### EvidenceRegistry on Ethereum Sepolia
+
+The developer deployed the registry on 2026-12-22. Use this existing contract for B10 integration. No redeployment is needed.
+
+| Field | Verified value |
+|---|---|
+| Chain ID | 11155111 |
+| Contract | [`0xD35C872A6Bd7D36065c36EE2b54e807561B0953C`](https://sepolia.etherscan.io/address/0xD35C872A6Bd7D36065c36EE2b54e807561B0953C) |
+| Deployment transaction | [`0xc6998a859f9b7d1c5a6e03521816d9cab00ca8dfed692dcc3aaf161713c36d05`](https://sepolia.etherscan.io/tx/0xc6998a859f9b7d1c5a6e03521816d9cab00ca8dfed692dcc3aaf161713c36d05) |
+| Sender | `0x1D35b2E18936a0e792624f6fEee5A70c58d9154b` |
+| Block and receipt | 12388467, status 1 (success) |
+| Build | Solidity 0.8.30, Prague, contract source at `7c33f7f` |
+| Runtime Keccak-256 | `0x3e34adef05b34cd2ae1c5afdc5250fe1d678dedc4fd25bb0bba22d186a04a15e` |
+
+PublicNode and dRPC agreed on the deployment transaction and receipt. At block 12388480 the runtime code matched the B10.3C artifact byte for byte. A read-only lookup of the all-zero digest returned no record. See [B10.3E in the development log](DEVLOG.md) for gas costs and balance checks.
+
+### B10.2 – Original deployment preparation
+
+Run the offline checks from the repository root with Node 24.21.0:
+
+```sh
+node --test --test-isolation=none blockchain/test/deploy.test.js
+```
+
+These tests use simulated connections and receipts. They need no installed packages, wallet, network or credentials. Importing [deploy.js](blockchain/scripts/deploy.js) does not start deployment. Running it without the explicit `--deploy-sepolia` argument exits with an error.
+
+The following notes describe the original deployment. Running the script again would create another contract. The script uses ethers directly and does not change Hardhat's local network configuration.
+
+- Set `SEPOLIA_RPC_URL` to a reviewed HTTPS endpoint in the deployment process only. Prefer a public endpoint without credentials. Verify the provider independently.
+- Set `SEPOLIA_KEYSTORE` to the absolute path of an encrypted ethers-compatible JSON keystore for a dedicated test-only account. Keep it outside the repository and synced folders, readable only by the owner (WSL mode 600). The script checks path syntax only.
+- Supply the password through a private pipe from a trusted local secret manager that writes only the password and closes the stream. Never put secrets in command arguments, shell history, environment files, frontend variables, debug traces or logs. Direct terminal input is rejected.
+- Before sending, review the artifact, account, test ETH balance and estimated fee. The script queries `eth_chainId` before opening the keystore and pins the transaction to chain 11155111. A matching chain ID alone cannot authenticate an RPC provider.
+- Save the public transaction hash. After one successful confirmation, independently check the address, deployed runtime code and registry lookup. On interruption or failure, check account activity and any known hash before considering another attempt.
+
+### B10.3B – Original dedicated Sepolia deployer setup
+
+The developer completed this setup. No new deployer or deployment is needed for registration or rechecking.
+
+Use the existing Ubuntu WSL 2 blockchain workspace on ext4. Keep the keystore outside Git, shared folders and cloud sync. Use a regular user and a private interactive terminal without tracing or recording. Choose a long, unique password and keep it in a password manager. Reserve this account exclusively for Sepolia test ETH.
+
+The following commands **create a new wallet**. Run once only after review. The script path assumes the repository is under the Windows user profile shown below.
+
+```bash
+(
+  set -e
+  cd "$HOME/evidencecheck-b095.zQvSzbxI"
+  export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$PATH"
+  bash /mnt/c/Users/aamod/source/EvidenceCheck/blockchain/scripts/create-sepolia-wallet.sh --create-sepolia-wallet
+)
+```
+
+Enter the password twice at the hidden prompts. Save the single public address printed on success. The encrypted file for later B10.2 use is `$HOME/.evidencecheck-sepolia/deployer.json`. Check permissions without reading its contents:
+
+```bash
+stat -c '%a %U %n' "$HOME/.evidencecheck-sepolia" "$HOME/.evidencecheck-sepolia/deployer.json"
+```
+
+Expect 700 for the directory and 600 for the file, both owned by your WSL user. Stop on any error or unexpected permissions. An existing directory blocks creation. Never delete or overwrite it to retry. Keep an encrypted backup in a private location separate from the password. Never share the file, password, recovery phrase or private key. This procedure does not fund the account or contact a network.
+
 ## Current development status
 
-**B09 – Local registry verification passed.** The clean WSL build passed 11/11 contract tests. The existing 384/384 application tests and the Vite production build passed. Developer review remains pending. Sepolia deployment, wallet interaction and browser integration belong to B10.
+### B10.8 – Final acceptance review (23 December 2026)
 
-**B08 – Local reports and digest verification passed all documented checks.** The developer confirmed [11 manual checks](#b08-manual-browser-tests). After the submitted-reference change, 384/384 automated tests passed and the production build passed. Developer review and school approval of Alchemy remain pending.
+**Ready for developer approval.** The direct Sepolia workflow met the B10 criteria in the [approved plan](EvidenceCheck-Project-Plan.pdf), pages 5–7 and 10. The developer reported 24/24 manual passes. The live direct registration and recheck used the following separate reference. It belongs to the saved report and must not be added to the report JSON.
+
+```json
+{
+  "chainId": 11155111,
+  "contractAddress": "0xD35C872A6Bd7D36065c36EE2b54e807561B0953C",
+  "digest": "0x0b9f1b72e38c7fab02e093b82c00a1e732fe43bd051958d3b7e37e520c5e0fec",
+  "transactionHash": "0x00b3735b8588976aed81e2a9b8f0fcfd222d140a66901612942a2d25d3410d81"
+}
+```
+
+[Direct registration transaction on Sepolia](https://sepolia.etherscan.io/tx/0x00b3735b8588976aed81e2a9b8f0fcfd222d140a66901612942a2d25d3410d81) · [Detailed evidence and limitations](DEVLOG.md)
+
+| Evidence | Result |
+|---|---|
+| W01–W11 | 11/11 manual passes for optional MetaMask access, network and account changes, cancellation and wallet-independent reports |
+| R01–R05 | 5/5 manual passes for the direct registration workflow, including live registration and a separate reference |
+| I01–I08 | 8/8 manual passes, including detection of a changed amount and the corrected I06 deployment reference case |
+| Final offline run | 423 application tests and 4 deployment guard tests passed. Vite production build passed. |
+| Existing contract evidence | 11/11 Hardhat tests passed in B09. C06–C09 rejected same-wallet and other-wallet duplicates and preserved the original record. B10.3E matched deployed runtime code to that build. |
+
+**Limits for the demonstration.** Use the saved report and reference for read-only rechecks. Only direct registry calls are supported. A delegated EIP-7702 call can succeed on-chain yet fail confirmation. PublicNode must supply both current and historical data. Confirmation establishes block inclusion, not finality. Save the reference before closing the page. Anyone with the digest can register first. The digest and submitting address are public. The temporary Zod risk acceptance covers controlled local development and Sepolia testing only.
+
+### B10.7 – Independent report recheck
+
+1. Under **Import JSON report**, choose the original report. Import validates the file and calculates its canonical Keccak-256 digest locally. No wallet or backend is needed.
+2. Under **Check Sepolia registration**, load a separate UTF-8 JSON reference file (up to 4 KiB) or paste the JSON copied after direct confirmation. Keep the original file and trusted reference separate. The single digest field above this section is only for local comparison.
+3. Select **Check registration**. The app reads public Sepolia data from PublicNode. It sends the original reference digest and transaction hash, never the report or a replacement digest from an edited file.
+
+The reference must contain exactly four unique fields: numeric `chainId` 11155111, the deployed `contractAddress` listed above, and two 32-byte hex strings with a 0x prefix, `digest` and `transactionHash`. The app uses its fixed registry address. It checks the current record under the reference digest, then verifies the direct transaction, receipt, block and historical record. The original submitter and registration time must agree across both reads.
+
+#### Manual recheck results (developer reported, 8/8 passed)
+
+Use the saved direct registration with MetaMask disconnected. Work on copies for edits. No new registration is needed.
+
+| Test | Action | Expected and observed result |
+|---|---|---|
+| I01 | Load the original report and direct reference | Integrity verified |
+| I02 | Change only JSON whitespace | Integrity verified |
+| I03 | Change a valid claim amount string and keep the original reference | Digest mismatch after the direct link is verified |
+| I04 | Substitute a well-formed unregistered digest in a copy of the reference | No registration found |
+| I05 | Supply an incorrect chain ID | Invalid reference |
+| I06 | Use the contract deployment transaction hash | Invalid reference after the null-destination fix and manual retest |
+| I07 | Check without a network connection | Evidence unavailable, no integrity verdict |
+| I08 | Clear the reference during a pending check | No stale result |
+
+Automated tests also cover reordered JSON keys, duplicate and extra reference fields, unsupported contracts and inconsistent transaction or registry evidence.
+
+A match establishes integrity relative to that trusted reference. It does not re-run the Mainnet investigation or establish factual accuracy, ownership or authorship. Read failures and unavailable historical data do not establish that a report was changed.
+
+### B10.6 – Registration confirmation and reference
+
+The developer reported that **R01–R05 passed for direct registration**, including a successful live Sepolia registration. Confirmation requires a direct transaction to EvidenceRegistry with exact `register(bytes32)` calldata. A wallet can wrap the call in an EIP-7702 delegation. Such a call may register the digest successfully but cannot produce a supported reference. Check the original transaction before retrying. Do not register an already recorded digest again.
+
+After MetaMask returns a transaction hash, the app keeps the original digest, submitting account and hash together for the lifetime of the page. Editing the form, switching networks or changing accounts leaves these entries intact. Save the hash before reloading or closing the page.
+
+The app checks once through the public Sepolia RPC at PublicNode. **Check status** repeats only the read requests. No check can resend a transaction.
+
+| Status | Meaning |
+|---|---|
+| Pending | The transaction is visible but has no block or receipt yet. Check again later. |
+| Failed | The receipt reports unsuccessful execution. |
+| Unavailable | The RPC could not establish the result. Check again before considering any new action. |
+| Mismatch | Transaction or registry details disagree with the original submission. No reference is issued. |
+| Confirmed | The successful receipt and transaction match the expected sender, registry and register call. The registry entry matches the sender and block time. This checks inclusion, not finality. |
+
+Use **Copy registration reference** after confirmation. Save the JSON object containing `chainId`, `contractAddress`, `digest` and `transactionHash` separately from the original report. If clipboard access fails, select the displayed JSON manually. The report file and digest remain unchanged.
+
+**B10.5 – Optional digest submission.** Below report import, **Connect wallet** requests MetaMask access. **Register digest** applies only to the current completed verification, never an imported file. Check the displayed digest and Sepolia account. Approval in MetaMask can spend test ETH and publicly associate the address with the digest. The JSON stays local. Reject any open prompt if the report, account or network changes.
+
+The app checks for an existing record before requesting submission. A submitted transaction is unconfirmed. Rejection allows a manual retry. A submitted, duplicate or uncertain result blocks another attempt for that digest in this page session. Check wallet activity before retrying after a reload.
+
+**B10.4 – Approved.** The developer confirmed all 11 manual browser tests passed. W01–W04 covered startup without a prompt, missing MetaMask, rejection and successful Sepolia connection. W05–W09 covered network changes in both directions, account switching, revocation and reconnection. W10–W11 confirmed wallet-independent export/import and preservation of results during network changes.
+
+**B09 – Local registry verification passed.** The clean WSL build passed 11/11 contract tests. The existing 384/384 application tests and the Vite production build passed at that stage.
+
+**B08 – Local reports and digest verification passed all documented checks.** The developer confirmed [11 manual checks](#b08-manual-browser-tests). After the submitted-reference change, 384/384 automated tests passed and the production build passed. Developer review remains pending.
 
 **B02 – Etherscan API integration is technically complete** within the API limitations above. All 21 offline tests passed. On 16 December 2026, live TX1 requests confirmed the hash, sender, recipient, value (0.1 ETH), block number (25,286,315), successful execution and block time (10 June 2026 at 10:01:23 UTC) from Appendix B of the [approved project plan](EvidenceCheck-Project-Plan.pdf). See the [development log](DEVLOG.md) for test results and limitations.
 
@@ -448,8 +585,8 @@ npm reported four high-severity findings in the Hardhat dependency tree. The ear
 
 **B04 – Direct ETH verification is complete.** All 82 automated tests and the frontend build passed. The developer confirmed that all manual browser checks passed, including T01, T03–T05, T09, T10, technical errors, transfer type restrictions and stale results. See the [development log](DEVLOG.md) for results, limitations and Codex contributions.
 
-**B05 – Direct ERC-20 verification is technically complete.** The live TX2 integration, manual browser checks, 189 automated tests and production build passed. School approval of Alchemy as the additional archive provider remains pending.
+**B05 – Direct ERC-20 verification is technically complete.** The live TX2 integration, manual browser checks, 189 automated tests and production build passed. The school approved Alchemy for historical precision on 22 December 2026.
 
 **B06 – Two-step ETH verification is technically complete.** All 16 manual browser checks passed. Live integration returned Supports for T06, Contradicts for T07 and Insufficient evidence for T08 fund continuity. All 260 automated tests, including the updated label rendering test, and the production build passed after the wording change. See the [development log](DEVLOG.md) for limitations and AI contributions.
 
-**B07 – Classification and reasoning is technically complete.** The developer confirmed [all 14 manual browser tests](#b07-manual-results). All 345 automated tests and the production build passed after the presentation changes. Live integration covered T01, T02 and T06–T08. T03–T05 reused the live TX1 response. The automated integration check for T09 used a simulated HTTP 404. Codex assisted with implementation, automated checks, live integration and documentation. School approval of Alchemy remains pending.
+**B07 – Classification and reasoning is technically complete.** The developer confirmed [all 14 manual browser tests](#b07-manual-results). All 345 automated tests and the production build passed after the presentation changes. Live integration covered T01, T02 and T06–T08. T03–T05 reused the live TX1 response. The automated integration check for T09 used a simulated HTTP 404. Codex assisted with implementation, automated checks, live integration and documentation.

@@ -5,6 +5,7 @@ import { lookupTwoStep } from './lookupTwoStep.js'
 import { Result } from './Result.jsx'
 import { prepareExport } from './reportExport.js'
 import { ReportImport } from './ReportImport.jsx'
+import { WalletConnection } from './WalletConnection.jsx'
 import './App.css'
 
 export { Result }
@@ -28,7 +29,8 @@ export default function App() {
   const [completed, setCompleted] = useState(null)
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState(null)
-  const pending = useRef(null)
+  // The verification and its completed export share one lifetime.
+  const activeVerification = useRef(null)
   const twoStep = type === 'twoStep'
   const token = !twoStep && asset === 'ERC-20'
 
@@ -37,8 +39,8 @@ export default function App() {
     : 'Only the transaction hash is sent for lookup.'
 
   function resetFeedback() {
-    pending.current?.abort()
-    pending.current = null
+    activeVerification.current?.abort()
+    activeVerification.current = null
     setLoading(false)
     setFailure(null)
     setCompleted(null)
@@ -59,7 +61,7 @@ export default function App() {
       return
     }
     const controller = new AbortController()
-    pending.current = controller
+    activeVerification.current = controller
     setLoading(true)
     try {
       const lookup = twoStep ? lookupTwoStep : lookupDirect
@@ -70,7 +72,7 @@ export default function App() {
         form.elements.namedItem('amount').focus()
       } else {
         try {
-          setCompleted(prepareExport(outcome, controller.signal))
+          setCompleted({ ...prepareExport(outcome, controller.signal), signal: controller.signal })
         } catch {
           setCompleted({ result: outcome })
           setFailure('The report could not be prepared. Export is unavailable.')
@@ -79,10 +81,7 @@ export default function App() {
     } catch {
       if (!controller.signal.aborted) setFailure('Could not retrieve transaction data. Check the backend connection and try again.')
     } finally {
-      if (pending.current === controller) {
-        pending.current = null
-        setLoading(false)
-      }
+      if (activeVerification.current === controller) setLoading(false)
     }
   }
 
@@ -153,6 +152,7 @@ export default function App() {
         </div>
       </form>
       <ReportImport />
+      <WalletConnection report={completed} />
     </main>
   )
 }

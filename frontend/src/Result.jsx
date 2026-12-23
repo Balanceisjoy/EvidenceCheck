@@ -12,7 +12,7 @@ const labels = {
   transactionOrder: 'Transaction order'
 }
 
-function Identifier({ value, label = 'Copy' }) {
+export function Identifier({ value, label = 'Copy' }) {
   const [status, setStatus] = useState(label)
   async function copy() {
     try {
