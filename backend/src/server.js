@@ -79,7 +79,7 @@ function publicEvidence({ transaction, receipt, timestamp }) {
   };
 }
 
-export const server = createServer(async (request, response) => {
+export async function handleRequest(request, response) {
   if (request.method === "GET" && request.url === "/health") {
     return sendJson(response, 200, { status: "ok" });
   }
@@ -134,7 +134,9 @@ export const server = createServer(async (request, response) => {
 
   response.writeHead(404);
   response.end();
-});
+}
+
+export const server = createServer(handleRequest);
 
 if (import.meta.main) {
   server.listen(port, host, () => {
