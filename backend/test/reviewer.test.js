@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { createReviewerServer, reviewerConfig } from '../src/reviewer.js'
+import reviewer, { vercelHandler } from '../../api/reviewer.mjs'
 
 const directory = mkdtempSync(join(tmpdir(), 'evidencecheck-review-'))
 const files = {
@@ -171,4 +173,119 @@ test('rolling minute and daily budgets cap provider work and allow static access
   assert.equal(outbound.mock.callCount(), 100)
   advance(86400000)
   assert.equal((await get(path)).status, 404)
+})
+
+const start = Date.UTC(2026, 11, 23, 12)
+const end = Date.UTC(2026, 11, 29)
+const week = 7 * 86400000
+const session = {
+  ...env, PORT: undefined, REVIEWER_START_UTC: new Date(start).toISOString(),
+  REVIEWER_END_UTC: new Date(end).toISOString()
+}
+
+async function listen(t, handler) {
+  const server = createServer(handler)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + server.address().port
+  return (route, headers = { authorization }) => localFetch(base + route, { headers })
+}
+
+test('Vercel builds Vite privately with Node 24 and routes to one function', () => {
+  const root = new URL('../../', import.meta.url)
+  const json = name => JSON.parse(readFileSync(new URL(name, root), 'utf8'))
+  const config = json('vercel.json')
+  assert.equal(json('package.json').engines.node, '24.x')
+  assert.equal(config.framework, null)
+  assert.match(config.installCommand, /npm --prefix frontend ci --include=dev/)
+  assert.match(config.buildCommand, /npm --prefix frontend run build$/)
+  for (const command of [config.installCommand, config.buildCommand]) {
+    assert.ok(command.startsWith('unset REVIEWER_USER REVIEWER_PASSWORD ETHERSCAN_API_KEY ETHEREUM_ARCHIVE_RPC_URL && '))
+  }
+  assert.deepEqual(readdirSync(new URL(config.outputDirectory + '/', root)), ['robots.txt'])
+  assert.deepEqual(readdirSync(new URL('api/', root)), ['reviewer.mjs'])
+  assert.equal(config.functions['api/reviewer.mjs'].includeFiles, 'frontend/dist/**')
+  assert.equal(config.functions['api/reviewer.mjs'].maxDuration, 90)
+  assert.deepEqual(config.rewrites, [{ source: '/:reviewPath*', destination: '/api/reviewer?reviewPath=:reviewPath*' }])
+})
+
+test('Vercel rejects absent secrets or invalid UTC windows without starting an open service', async t => {
+  for (const change of [{ REVIEWER_PASSWORD: undefined }, { REVIEWER_START_UTC: undefined },
+    { REVIEWER_START_UTC: '2026-12-23' }, { REVIEWER_START_UTC: 'invalid' },
+    { REVIEWER_END_UTC: undefined }, { REVIEWER_END_UTC: '2026-12-29T01:00:00.000+01:00' },
+    { REVIEWER_END_UTC: '2026-12-32T00:00:00.000Z' }, { REVIEWER_END_UTC: session.REVIEWER_START_UTC },
+    { REVIEWER_END_UTC: new Date(start - 1).toISOString() },
+    { REVIEWER_START_UTC: new Date(end - week - 1).toISOString() }]) {
+    assert.throws(() => vercelHandler({ ...session, ...change }, directory), /Invalid reviewer/)
+  }
+  t.mock.property(process, 'env', {})
+  const get = await listen(t, reviewer)
+  const response = await get('/')
+  assert.equal(response.status, 503)
+  assert.equal(await response.text(), 'Reviewer service unavailable.')
+})
+
+test('Vercel protects original and rewritten URLs and preserves ERC-20 query validation', async t => {
+  const get = await listen(t, vercelHandler(session, directory, () => start))
+  const outbound = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected upstream') })
+  for (const route of ['/', '/api/reviewer', '/api/reviewer?reviewPath=assets/app-test.js',
+    '/api/reviewer?reviewPath=health', '/api/reviewer?reviewPath=' + path.slice(1), path]) {
+    assert.equal((await get(route, {})).status, 401)
+  }
+  assert.equal(await (await get('/api/reviewer?reviewPath=')).text(), files['index.html'])
+  assert.equal(await (await get('/api/reviewer?reviewPath=assets%2Fapp-test.js')).text(), files['assets/app-test.js'])
+  assert.equal((await get('/api/reviewer?reviewPath=..%2F.env')).status, 404)
+  assert.equal((await get('/health?reviewPath=health')).status, 200)
+  const res = await get('/api/reviewer?reviewPath=' + path.slice(1) + '&contract=bad')
+  assert.equal(res.status, 400)
+  assert.deepEqual(await res.json(), { error: 'Invalid token contract address.' })
+  assert.equal(outbound.mock.callCount(), 0)
+})
+
+test('a seven-day window permits delayed authenticated access until the exclusive UTC end', async t => {
+  let time = end - week
+  const config = { ...session, REVIEWER_START_UTC: new Date(time).toISOString() }
+  const get = await listen(t, vercelHandler(config, directory, () => time))
+  const direct = '/api/reviewer?reviewPath=' + path.slice(1)
+  const outbound = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected upstream') })
+  assert.equal((await get('/')).status, 200)
+  time = end - 86400000
+  assert.equal((await get('/health')).status, 200)
+  assert.equal((await get(direct, {})).status, 401)
+  time = end - 1
+  assert.equal((await get('/api/reviewer')).status, 200)
+  for (time of [end, end + 1]) {
+    for (const route of ['/', '/assets/app-test.js', '/health', path, '/api/reviewer', direct]) {
+      assert.equal((await get(route)).status, 403)
+    }
+  }
+  assert.equal(outbound.mock.callCount(), 0)
+})
+
+test('cold instances have separate counters but cannot extend the review window', async t => {
+  t.mock.property(process, 'env', session)
+  let time = start - 1
+  const instance = () => listen(t, vercelHandler(session, directory, () => time))
+  const first = await instance()
+  const outbound = t.mock.method(globalThis, 'fetch', async () => Response.json({ result: null }))
+  assert.equal((await first(path)).status, 403)
+  time = start
+  for (let i = 0; i < 30; i++) {
+    assert.equal((await first(path)).status, 404)
+    time += 6000
+  }
+  assert.equal((await first(path)).status, 429)
+  time = end - 86400000
+  const exhausted = await first(path)
+  assert.equal(exhausted.status, 429)
+  assert.equal(exhausted.headers.get('retry-after'), '86400')
+  const second = await instance()
+  assert.equal((await second(path)).status, 404)
+  time = end
+  for (const get of [first, second, await instance()]) {
+    assert.equal((await get(path)).status, 403)
+    assert.equal((await get('/')).status, 403)
+  }
+  assert.equal(outbound.mock.callCount(), 31)
 })

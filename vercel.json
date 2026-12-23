@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "unset REVIEWER_USER REVIEWER_PASSWORD ETHERSCAN_API_KEY ETHEREUM_ARCHIVE_RPC_URL && npm --prefix frontend ci --include=dev --no-audit --no-fund",
+  "buildCommand": "unset REVIEWER_USER REVIEWER_PASSWORD ETHERSCAN_API_KEY ETHEREUM_ARCHIVE_RPC_URL && npm --prefix frontend run build",
+  "outputDirectory": "reviewer-public",
+  "functions": {
+    "api/reviewer.mjs": {
+      "includeFiles": "frontend/dist/**",
+      "maxDuration": 90
+    }
+  },
+  "rewrites": [
+    { "source": "/:reviewPath*", "destination": "/api/reviewer?reviewPath=:reviewPath*" }
+  ]
+}

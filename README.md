@@ -40,54 +40,74 @@ Users choose whether to register each report on Sepolia. Reports stay local. The
 | Testnet registration | MetaMask and Ethereum Sepolia                                              |
 | Version control      | GitHub                                                                     |
 
-## B11.1 – Temporary reviewer service (prepared only)
+## B11.2 – Temporary reviewer environment on Vercel Hobby
 
-The local `reviewer-deployment` branch starts at verified B10 revision `b6eeb14e4eb6228658fc82dfa1da8c3d24b4fd7d`. Nothing has been deployed. The following instructions are for a later approved review window. Keep the existing local workflow below for development. Never expose the local Vite server or local API as the reviewer service.
+**Prepared locally, not deployed.** Use the separate `reviewer-deployment` branch. Render setup was blocked by card verification. The local development instructions below are unchanged. This temporary personal, non-commercial review must remain within the [Hobby plan](https://vercel.com/docs/plans/hobby) and [fair use rules](https://vercel.com/docs/limits/fair-use-guidelines).
 
-### Render setup after approval
+### Architecture and configuration
 
-1. Review and separately approve publication of the branch before connecting it. Check remaining free Render instance hours, bandwidth and pipeline minutes, Etherscan calls and Alchemy compute units. Use a free workspace without a payment method or paid overages. Stop if a paid option is required. [Render Free limits](https://render.com/docs/free) include shared quotas and spin-down after 15 idle minutes. Allow time for cold starts.
-2. Select **one Web Service**, Node runtime, **Free**, branch `reviewer-deployment`, repository root, one instance. Turn auto-deploys off. Do not add a separate static site, disk, database or preview. [Render web services](https://render.com/docs/web-services) supply `PORT`. Leave the HTTP health-check path empty for the [default TCP probe](https://render.com/docs/health-checks). The app's HTTP `/health` route requires authentication.
-3. Use these commands from the repository root. The build runs in a subshell without the four service credentials. The start command uses server environment variables only and does not load a local env file.
+One project serves the Vite production build and the original API over HTTPS. The root [vercel.json](vercel.json) selects **Other** and runs the existing Vite build in `frontend/`. Only `reviewer-public/robots.txt` is public. The [Node function](api/reviewer.mjs) includes `frontend/dist/**` privately and reuses the B11.1 authentication handler for HTML, JS, CSS, health and API requests. Never set the public output to `frontend/dist` or the project root to `frontend`. That would bypass the intended protection. There is no separate backend URL, Vite development server, start command or PORT setting.
 
-**Build command**
-
-```sh
-(unset REVIEWER_USER REVIEWER_PASSWORD ETHERSCAN_API_KEY ETHEREUM_ARCHIVE_RPC_URL && npm --prefix frontend ci --include=dev --no-audit --no-fund && npm --prefix frontend run build)
-```
-
-**Start command**
-
-```sh
-node backend/src/reviewer.js
-```
-
-4. Configure the following environment variables in Render before launching. Use no `VITE_` secrets, credentials in URLs sent to reviewers, private keys, keystores or wallet recovery phrases. Do not copy `backend/.env` into the repository or deployment.
-
-| Variable | Server setting |
+| Setting | Required value |
 |---|---|
-| `NODE_VERSION` | `24.21.0`, matching the tested local Node version. See [Render Node configuration](https://render.com/docs/node-version). |
-| `PORT` | Use Render's injected port. The reviewer process binds to `0.0.0.0` and rejects missing or invalid ports. |
+| Project | Dedicated Hobby project, repository root, Framework Preset **Other**, Node.js **24.x** |
+| Install | From vercel.json: unset the four credentials, then `npm --prefix frontend ci --include=dev --no-audit --no-fund` |
+| Build | From vercel.json: unset the four credentials, then `npm --prefix frontend run build` |
+| Public output | `reviewer-public` only |
+| Function | `api/reviewer.mjs`, 90 seconds maximum, Fluid compute enabled |
+| Routing | All application paths rewrite to the function. Direct function URLs require the same authentication. |
+
+See [Node runtime](https://vercel.com/docs/functions/runtimes/node-js), [Vite](https://vercel.com/docs/frameworks/frontend/vite), [project configuration](https://vercel.com/docs/project-configuration/vercel-json) and [function duration](https://vercel.com/docs/functions/configuring-functions/duration).
+
+### Setup after separate approval
+
+1. Use a personal Hobby account with free capacity remaining. Check Vercel requests, compute, transfer and firewall usage, Etherscan daily requests and Alchemy remaining compute units. Use free-only provider accounts with paid overages disabled. Stop if eligibility, capacity or cost is uncertain. Use newly issued credentials if any prior value has been disclosed.
+2. After approval of the deployment revision, prepare a clean snapshot of **only the approved commit**. In Ubuntu Bash at the repository root, verify the displayed revision against the approved hash. Use the existing authenticated [Vercel CLI](https://vercel.com/docs/cli/link) outside the app. No CLI dependency is required in the repository. Do not upload the developer working directory or connect the main branch.
+
+```bash
+git branch --show-current
+git status --short
+git rev-parse HEAD
+```
+
+Continue only on a clean `reviewer-deployment` at the approved B11.2 commit. Run in the same shell:
+
+```bash
+review=$(mktemp -d)
+git archive HEAD -- .vercelignore package.json vercel.json api reviewer-public backend/src frontend | tar -x -C "$review"
+cd "$review"
+vercel link
+```
+
+3. In the link prompts, select the Hobby scope and create a dedicated project (or link an empty reviewer project). Use `./` as root. Decline environment downloads and automatic Git integration. Linking is separate from publishing. In Project Settings confirm the table above, leave dashboard build overrides off and keep [Node 24.x](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions). Never use a preview or an existing unrelated app for these secrets.
+4. In **Settings → Environment Variables** add the following for **Production only** before deploying. Mark credentials sensitive. Use no `VITE_` prefixes, command-line secret arguments, local env uploads, wallet keys or keystores. The deployment commands remove the four credentials from the frontend install and build subprocesses. Never print environment values.
+
+| Variable | Value to provide privately |
+|---|---|
 | `REVIEWER_USER` | Temporary username, 1–64 ASCII letters, digits, dot, underscore or hyphen |
 | `REVIEWER_PASSWORD` | Unique password generated by a password manager, 20–128 printable ASCII characters without spaces |
-| `ETHERSCAN_API_KEY` | Server-only free Mainnet API key for public transaction, receipt and block evidence |
-| `ETHEREUM_ARCHIVE_RPC_URL` | Server-only Alchemy Mainnet HTTPS endpoint on `eth-mainnet.g.alchemy.com` with its private `/v2/` key path, used only to establish historical ERC-20 precision |
+| `ETHERSCAN_API_KEY` | Free Mainnet API key for public transaction, receipt and block evidence |
+| `ETHEREUM_ARCHIVE_RPC_URL` | Alchemy Mainnet HTTPS endpoint at `eth-mainnet.g.alchemy.com` with its private `/v2/` key path, used only for historical ERC-20 precision |
+| `REVIEWER_START_UTC` | Required inclusive UTC start. Example for this review: `2026-12-23T12:00:00.000Z`. Choose the actual start after allowing time for deployment and firewall checks. |
+| `REVIEWER_END_UTC` | Required exclusive UTC end. Set `2026-12-29T00:00:00.000Z` for this review. Access ends at the beginning of 29 December UTC. |
 
-5. After separately authorized deployment, use only the HTTPS service URL. [Render terminates TLS and redirects HTTP](https://render.com/docs/tls). The Node listener itself uses HTTP behind Render. Never expose that listener directly. Use a private browser window. Share the temporary password separately over a private channel. Browser HTTP Basic authentication can persist until the browser session closes.
-6. Before inviting the reviewer, check that anonymous requests to the page, its bundles, `/health` and an API path return 401. Confirm the authenticated page loads, `/health` returns 200 and a malformed transaction hash returns 400 locally without provider calls. Use existing saved reports for review. No wallet, registration, deployment or new live provider test is required to check access controls.
-7. End the review by removing the service, revoking the temporary login and removing its environment configuration. Check usage and rotate exposed credentials if needed. Never include authorization headers, secrets or private URLs in screenshots or logs.
+Use the exact format `YYYY-MM-DDTHH:mm:ss.sssZ` for both values. The end must be later than the start and at most 168 hours later. With the intended expiry the earliest valid start is `2026-12-22T00:00:00.000Z`. Missing or invalid settings fail closed (503). Before the start and at or after the end every application request returns 403, including requests using previously accepted credentials. First access and cold starts never move either boundary. Expiry cannot erase files already downloaded or close a loaded browser tab.
 
-### Access and usage limits
+5. In **Firewall → Configure → New Rule**, set a [WAF rate limit](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) for **Request Path starts with `/`**, **Fixed Window**, **60 requests per 600 seconds**, **IP** key, **Too Many Requests (429)**. Save and publish the rule. Use one project-wide rule without host, query or method exclusions. It must match ordinary pages, assets, `/api/transactions/...`, the direct function endpoint `/api/reviewer` and `/api/reviewer?reviewPath=...`. A transaction-path-only rule misses direct function access. Hobby includes one rate-limit rule. Confirm the rule is active for both direct and rewritten URLs before sharing. If configuration is unavailable until first deployment, schedule the start far enough ahead to activate the rule while access is closed.
+6. Only after explicit deployment authorization, from the linked clean snapshot run `vercel --prod` once. The [first deployment can be production even without this flag](https://vercel.com/docs/cli/deploy). Check the build output for one Node function and no public application assets. Never deploy from main. Do not disable platform protections on unrelated projects.
+7. Test only the HTTPS production URL in a private browser. Outside the window expect 403. Within it, confirm 401 without Basic credentials on `/`, `/index.html`, a known JS and CSS URL, `/health`, `/api/reviewer` and `/api/transactions/bad`. With valid credentials expect the UI, JS, CSS and health to return 200 and the malformed hash to return 400 without provider calls. Ensure `/.env` and source files are inaccessible. Wait at least one second between API probes. Stop if any protected content is public. Send the URL and temporary password through separate private channels. Never embed credentials in URLs or screenshots.
+8. Keep the session supervised. Close private windows and remove the temporary deployment/project after the review, including old deployment URLs. Revoke temporary credentials and check final usage. Editing environment variables alone does not remove access to previous deployments. Do not retain local copies of secrets.
 
-The Node entry point fails closed on missing configuration or missing frontend build. It authenticates every application route, serves only the built HTML and its linked JS/CSS bundles, and passes authorized lookups to the original API handler. No account database is used. A shared login cannot identify individual reviewers. Ten bad authorization headers within a minute temporarily block everyone. Anonymous challenges do not consume provider allowance.
+### Capacity and limitations
 
-The service admits one transaction lookup at a time with a one-second cooldown after completion, up to 10 lookups in a rolling minute and 100 in a rolling 24 hours across all reviewers. A two-step verification uses two lookups. Invalid requests on this route and provider failures also consume slots. HTTP 429 includes `Retry-After`. The existing frontend shows a generic retrieval error. Wait before retrying.
+- Each warm instance admits **one active lookup**, with a one-second cooldown after completion, up to 10 lookups per rolling minute and 30 per review window. A two-step claim uses two lookups. Invalid paths under the transaction prefix and provider failures consume slots. HTTP 429 supplies `Retry-After`. The current UI reports a generic retrieval error. Ten bad authorization headers within a minute temporarily block access to that instance, including legitimate users.
+- One uninterrupted instance can make at most 90 Etherscan and 120 Alchemy requests over the **entire review window**. The 30-lookup budget does not refresh daily. For N independent instances, including replacement instances, budget up to 90 × N and 120 × N respectively. Alchemy requests have method-specific compute costs. Count up to 30 × N groups of one chain check, one block read and two historical calls. Longer windows allow more cold starts. Include concurrent local use when checking allowances. No automatic retries.
+- **There is no global quota guarantee.** Serverless scale-out, cold starts and redeployments create fresh counters and may also exceed provider burst limits. The fixed UTC window survives restarts with the same configuration. It blocks new requests after expiry. Requests already admitted can finish. The WAF counter is per IP and region, independent of application instances. It does not impose a global cap. Monitor provider dashboards throughout and stop early if usage is unexpected. If a hard shared budget is required, do not publish until a provider-enforced cap or an approved shared limiter exists.
+- Browser Sepolia reads still use PublicNode directly. Reports remain local. Hosting logs can include public transaction identifiers and token addresses. A shared login cannot identify individual reviewers. The service has no wallet secrets. Use saved reports and references for access checks. No registration or deployment of a contract is needed.
 
-At most 100 admitted lookups in one uninterrupted 24-hour process window represent up to 300 Etherscan requests and, if all are eligible token checks, 400 Alchemy RPC requests. RPC request counts are not compute units. **Counters reset on restart, spin-down or redeployment.** They cannot enforce a persistent account quota or cover other clients. Monitor provider dashboards and stop the service before allowances run out. Sepolia reads still go directly from the browser to PublicNode. The report stays local. Public transaction hashes and token addresses can appear in hosting request logs.
+### Offline verification
 
-### Local reviewer checks
-
-Run `node --test --test-isolation=none backend/test/reviewer.test.js` from the repository root. Tests use disposable build fixtures, synthetic credentials, loopback HTTP, a simulated clock and mocked upstream requests. Build the production frontend with `npm --prefix frontend run build` using the existing locked setup. No Render credentials are needed for these checks.
+Run `node --test --test-isolation=none backend/test/reviewer.test.js` from the repository root. Tests cover configuration, access, rewrites, provider isolation and independent instances with a simulated clock. Build with `npm --prefix frontend run build` using the existing locked setup. Local tests do not establish Vercel packaging, hosted routing, TLS, WAF enforcement or actual provider quotas.
 
 ## Run the frontend locally
 

@@ -12,11 +12,10 @@ const day = 24 * 60 * minute
 const perMinute = 10
 const perDay = 100
 
-export function reviewerConfig(env) {
-  const { PORT, REVIEWER_USER: user, REVIEWER_PASSWORD: password } = env
+export function reviewerAccess(env) {
+  const { REVIEWER_USER: user, REVIEWER_PASSWORD: password } = env
   const archive = URL.parse(env.ETHEREUM_ARCHIVE_RPC_URL ?? '')
-  if (!/^[1-9]\d{0,4}$/.test(PORT ?? '') || Number(PORT) > 65535 ||
-      !/^[A-Za-z0-9._-]{1,64}$/.test(user ?? '') ||
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(user ?? '') ||
       !/^[!-~]{20,128}$/.test(password ?? '') || !env.ETHERSCAN_API_KEY?.trim() ||
       archive?.origin !== 'https://eth-mainnet.g.alchemy.com' ||
       !/^\/v2\/[\w-]+$/.test(archive.pathname) || archive.username || archive.password ||
@@ -24,7 +23,15 @@ export function reviewerConfig(env) {
     throw new Error('Invalid reviewer service configuration.')
   }
   const token = Buffer.from(user + ':' + password).toString('base64')
-  return { port: Number(PORT), host: '0.0.0.0', authorization: hash(token) }
+  return { authorization: hash(token) }
+}
+
+export function reviewerConfig(env) {
+  const { PORT } = env
+  if (!/^[1-9]\d{0,4}$/.test(PORT ?? '') || Number(PORT) > 65535) {
+    throw new Error('Invalid reviewer service configuration.')
+  }
+  return { ...reviewerAccess(env), port: Number(PORT), host: '0.0.0.0' }
 }
 
 // Load only the Vite entry page and its local JS/CSS bundles at startup.
@@ -47,6 +54,10 @@ function limited(response, seconds) {
 }
 
 export function createReviewerServer(config, directory = dist, now = Date.now) {
+  return createServer(createReviewerHandler(config, directory, now))
+}
+
+export function createReviewerHandler(config, directory = dist, now = Date.now) {
   const files = loadFrontend(directory)
   // Shared budgets cannot be multiplied by changing client addresses or proxy headers.
   const failures = []
@@ -54,7 +65,7 @@ export function createReviewerServer(config, directory = dist, now = Date.now) {
   let busy = false
   let nextLookup = 0
 
-  return createServer(async (request, response) => {
+  return async (request, response) => {
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader('X-Content-Type-Options', 'nosniff')
     response.setHeader('Referrer-Policy', 'no-referrer')
@@ -62,6 +73,10 @@ export function createReviewerServer(config, directory = dist, now = Date.now) {
     response.setHeader('Content-Security-Policy',
       "default-src 'self'; connect-src 'self' https://ethereum-sepolia-rpc.publicnode.com; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
     const time = now()
+    if (config.start !== undefined && !(time >= config.start && time < config.end)) {
+      response.writeHead(403)
+      return response.end('Outside the review window.')
+    }
     while (failures.length && failures[0] <= time - minute) failures.shift()
     if (failures.length >= 10) return limited(response, 60)
     const header = request.headers.authorization
@@ -92,8 +107,14 @@ export function createReviewerServer(config, directory = dist, now = Date.now) {
       response.writeHead(403)
       return response.end()
     }
-    while (lookups.length && lookups[0] <= time - day) lookups.shift()
-    if (lookups.length >= perDay) return limited(response, Math.ceil((lookups[0] + day - time) / 1000))
+    // Only the standalone server uses a rolling day. Vercel keeps the entire window.
+    if (config.end === undefined) {
+      while (lookups.length && lookups[0] <= time - day) lookups.shift()
+    }
+    if (lookups.length >= (config.lookupLimit ?? perDay)) {
+      const reset = config.end ?? (lookups[0] + day)
+      return limited(response, Math.ceil((reset - time) / 1000))
+    }
     if (lookups.length >= perMinute && lookups.at(-perMinute) > time - minute) {
       return limited(response, Math.ceil((lookups.at(-perMinute) + minute - time) / 1000))
     }
@@ -107,7 +128,7 @@ export function createReviewerServer(config, directory = dist, now = Date.now) {
       nextLookup = now() + 1000
       busy = false
     }
-  })
+  }
 }
 
 if (import.meta.main) {
