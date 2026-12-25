@@ -1,6 +1,6 @@
 # B11.4 Technical evaluation
 
-**Review draft · 25 December 2026 · External reviewer feedback pending**
+**Technical evaluation approved by the developer · 25 December 2026 · External reviewer feedback Pending**
 
 All ten Appendix B cases produced the expected outcomes in the recorded tests. The clearest boundary is the result for TX1 and TX3. The records support two transfers in order. They do not establish that the same funds moved through both transfers. The developer also registered a report digest on Sepolia, verified the original report and detected an edited amount.
 
@@ -8,7 +8,7 @@ The documented results meet the technical acceptance criteria on page 10 of the 
 
 ## Evidence and method
 
-This evaluation uses the [project plan](EvidenceCheck-Project-Plan.pdf) (pp. 3–7 and Appendix B, pp. 9–10), [README](README.md) and [development log](DEVLOG.md) at repository revision `459bd9c`. It summarises existing tests. No new provider requests, transactions or test runs contributed results.
+The B11.4 evaluation used the [project plan](EvidenceCheck-Project-Plan.pdf) (pp. 3–7 and Appendix B, pp. 9–10), [README](README.md) and [development log](DEVLOG.md) at revision `459bd9c`. The developer approved the technical evaluation recorded in `1a1e4fb`. The results below summarise the tests available at that point. [B12.2 handover checks](DEVLOG.md#2026-12-25---b122-final-documentation-and-handover) are recorded separately.
 
 - **Live integration** used public chain responses through the application. **Replay** reused a previously retrieved response to isolate a change in the claim.
 - **Manual** identifies a developer-performed browser or wallet check. A manual check may use live evidence, a saved file or deliberately invalid input.
@@ -49,6 +49,8 @@ The [B08 verification results](README.md#b08-verification-results), [manual brow
 
 **Interpretation.** A match ties the canonical content to the digest in a separately trusted registration. A mistaken claim can be recorded faithfully. Establishing factual accuracy requires checking the underlying evidence. The submitting address alone cannot establish authorship, identity or ownership. Anyone who knows a digest can register it first.
 
+**Reproducing the demonstration.** The [recorded reference](README.md#b108--final-acceptance-review-23-december-2026) belongs to one saved report. The original and edited files remain outside Git. A new T01 export cannot reproduce that digest because the verification time changes. The B08 edit above and the later demonstration copy use different replacement amounts.
+
 ## Registry and Sepolia acceptance
 
 **Local contract tests.** The [Hardhat results](README.md#local-contract-registry-b09) cover a simulated chain. C01–C05 confirmed absence, registration, lookup, caller and block timestamp. C06–C09 rejected duplicates from both the original and a different wallet and preserved the first record. C10–C11 confirmed independent digests and the zero digest. All 11 passed. The manual Sepolia summary does not establish that both duplicate attempts were repeated live.
@@ -77,7 +79,7 @@ Separate **mocked regression tests** exercised the retry rules. If PublicNode re
 ## Deviations and remaining limits
 
 - **Historical precision.** The plan specified Etherscan V2 for Mainnet retrieval. The school approved supplementary Alchemy archive reads on 22 December (DEVLOG, “School approval and historical ERC-20 precision”). Equal precision at the parent and execution block boundaries cannot rule out a temporary change within the block. Without sufficient precision evidence the app cannot confirm the token amount.
-- **Reviewer access.** The local workflow remains available. A temporary authenticated Vercel deployment supplemented it for asynchronous review. A shared login cannot identify individual reviewers. Hosted technical checks provide no evidence of reviewer comprehension.
+- **Reviewer access.** The [local workflow](README.md#quick-start) is the primary handover path. A temporary authenticated Vercel deployment supplemented it for asynchronous review. A shared login cannot identify individual reviewers. Hosted technical checks provide no evidence of reviewer comprehension.
 - **Hosting quotas.** Each warm Vercel instance allows 10 lookups per rolling minute and 30 per review window. New instances start with fresh counters. The firewall counts requests per IP and region, so neither limit guarantees a global cap on provider usage.
 - **Dependency risk.** The temporary risk acceptance for [Zod 3.25.76 in the Hardhat dependency tree](README.md#dependency-warnings) covers only controlled local development and Sepolia testing. It does not extend to production use.
 - **Registration scope.** A separate EIP-7702 delegated call succeeded on-chain but failed the direct target and calldata requirements (DEVLOG B10.7–B10.8). It is excluded from the direct pass. Confirmation establishes block inclusion without guaranteeing finality. Both RPC providers can lack historical data.

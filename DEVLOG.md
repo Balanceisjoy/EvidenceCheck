@@ -905,3 +905,15 @@ These hosted observations complete the pending live acceptance checks. They are 
 
 - The developer approved the technical evaluation. Added the per-instance hosting limits, absence of a global provider quota guarantee and temporary Zod risk acceptance for controlled local development and Sepolia testing only.
 - External reviewer feedback remains pending.
+
+### 2026-12-25 - B12.1 handover review approved
+
+- The developer approved the read-only review. Local startup, deployment history, technical acceptance and temporary hosting needed clearer separation. Repository integration remains a separate decision.
+
+### 2026-12-25 - B12.2 final documentation and handover
+
+- Codex reorganised the [README](README.md#quick-start) around local startup, TX1 and offline checks. The existing Sepolia registry, local Hardhat tests, historical deployment and temporary reviewer hosting have separate instructions. The [technical evaluation](EVALUATION.md) records developer approval. External reviewer feedback remains **Pending**.
+- **Offline demonstration check.** Read the three JSON entries in the existing reviewer archive in memory. The app's strict importer accepted both 2,310-byte TX1 files. The original canonical Keccak-256 matched the B10.8 digest. The edited copy differed only in `result.claim.amount` (0.1 to 0.2 ETH) and produced a different digest. This is a separate example from the B08 edit to 5 ETH. The 248-byte reference parsed without duplicate keys and matched all four recorded fields. This was a local comparison against the trusted record, without a new Sepolia lookup.
+- **Privacy and sharing.** Checked report structure, strings and identifiers against the application and existing public examples. No credentials, private paths, email addresses or unexpected free text were identified in those JSON files. Public addresses, timestamps and the registry transaction remain linkable. This finding excludes the rest of the archive. Keep the three files outside Git pending confirmation of sharing rights and explicit approval.
+- **Licences and services.** The [dated source review](README.md#licences-and-provider-terms) covers 57 frontend and 93 blockchain lockfile entries, including development and platform packages. The 14 installed frontend entries outside the development set matched the locked versions and licence families. Build-specific notices and distribution rights remain open. The Etherscan review relied on indexed official API terms because direct retrieval was unavailable. Confirm rights for shared reports, Alchemy account coverage, dRPC registration requirements and Vercel content settings before further distribution. No general compliance determination was made.
+- **Verification.** The [offline Node command](README.md#offline-application-tests-and-build) passed 447/447 with zero skips. The backend returned HTTP 200 and `{"status":"ok"}` on an ephemeral loopback port. No fresh install, Hardhat run, Mainnet lookup, Sepolia request, transaction or deployment was needed. No application, contract, dependency or format changes. Await developer review.

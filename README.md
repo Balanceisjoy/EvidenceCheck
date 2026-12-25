@@ -4,6 +4,72 @@
 
 EvidenceCheck is a blockchain development degree project. The local web application checks direct ETH and ERC-20 transfers and two-step ETH sequences against public Ethereum Mainnet data.
 
+## Quick Start
+
+Use the local app for the handover. The [technical evaluation](EVALUATION.md) is approved. External reviewer feedback is **Pending**. The [project plan](EvidenceCheck-Project-Plan.pdf#page=9) contains the public test inputs.
+
+**Prerequisites.** Start in the repository root with Node.js 24.21.0, npm 11.19.0 (tested versions), a modern browser and two terminals. Installation downloads packages. Mainnet verification requires internet access. You can import and compare a saved report locally without a wallet, provider key, database, hosting account or Hardhat.
+
+### 1. Configure the local backend
+
+Set the variables directly in the backend process environment or copy [backend/.env.example](backend/.env.example) to `backend/.env` once. For a Git checkout, run these PowerShell commands from the repository root.
+
+```powershell
+if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+git check-ignore backend/.env
+```
+
+Confirm Git prints `backend/.env`. For file-based setup, enter your values after the corresponding equals signs in the ignored file. Leave the example values blank and credentials out of browser variables, shared folders, shell history and Git. Restart the backend after changes.
+
+| Variable | When needed |
+|---|---|
+| `ETHERSCAN_API_KEY` | Mainnet transaction, receipt and block lookups, including the first example. |
+| `ETHEREUM_ARCHIVE_RPC_URL` | Alchemy Mainnet HTTPS endpoint for [historical ERC-20 precision](#optional-historical-erc-20-precision-b05-backend). Without it, T02 cannot confirm the amount. |
+
+### 2. Start the app
+
+Terminal 1 runs the backend using Node's built-in modules. No backend install is needed.
+
+```sh
+npm --prefix backend start
+```
+
+Open [the health check](http://127.0.0.1:3001/health). Expect HTTP 200 and `{"status":"ok"}`. This checks the server only. It does not validate provider access.
+
+Terminal 2 installs the locked frontend dependencies and starts Vite.
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+Open the URL Vite prints (usually http://localhost:5173/). Vite proxies `/api/` to the backend on port 3001. Stop both processes with Ctrl+C.
+
+### 3. Check TX1 on Mainnet
+
+Choose **Direct transfer** and **ETH**. Use these Appendix B values.
+
+| Field            | Value                                                                |
+| ---------------- | -------------------------------------------------------------------- |
+| Sender           | `0x4e5bc1CD2C421ECfef65395b3237F90A97178c55`                         |
+| Recipient        | `0xd97107064B8c7520aaE6c6e6CA75bb2aa73B670D`                         |
+| Transaction hash | `0xb34bbd6f3b174394e2e3aee3e441270da85482a38c82ba6ed4f69364fa649c11` |
+| Amount           | `0.1`                                                                |
+| UTC window       | 2026-06-10 00:00:00 to 2026-06-11 00:00:00                           |
+
+Select **Verify transfer**. Expect **Supports** with five matches. The lookup uses live Etherscan requests. No transaction is sent. See [TX1 variations](#verify-direct-eth-in-the-browser-b04), [TX2](#verify-direct-erc-20-in-the-browser-b05) and [the two-step example](#verify-a-two-step-eth-sequence-b06).
+
+### Handover guide
+
+- [Local JSON reports](#local-report-workflow-b08) and [existing Sepolia registry](#use-the-existing-sepolia-registry)
+- [Test commands](#test-commands) and [local contract tests](#local-contract-registry-b09)
+- [Historical deployment](#historical-contract-deployment) and [temporary reviewer hosting](#temporary-reviewer-hosting)
+- [Licences and provider terms](#licences-and-provider-terms) and [development history](DEVLOG.md)
+
+## AI-assisted development
+
+Codex assisted with implementation, test design, automated checks, provider diagnostics and documentation. The developer reviewed changes, made scope and risk decisions, performed manual browser and wallet checks and deployed the registry. The developer remains responsible for understanding and explaining the work. [DEVLOG.md](DEVLOG.md) distinguishes these contributions from external evaluation.
+
 ## Purpose
 
 Reviewers can export a verification report, inspect it locally and compare its digest with a separately saved digest. They can also register the digest directly on Sepolia, copy a separate registration reference and recheck a saved report without connecting a wallet.
@@ -29,9 +95,9 @@ Verification uses public Ethereum Mainnet data and user-supplied transaction has
 
 Users choose whether to register each report on Sepolia. Reports stay local. The registry records the digest, submitting wallet and block timestamp. A matching digest confirms integrity relative to a trusted registration. The accuracy of the report and the submitter's identity require separate evidence. The application runs without user accounts or a database.
 
-## Planned technology stack
+## Technology stack
 
-| Area                 | Planned technologies                                                       |
+| Area                 | Technologies                                                       |
 | -------------------- | -------------------------------------------------------------------------- |
 | Web interface        | React and JavaScript                                                       |
 | Mainnet evidence     | Node.js and Etherscan API V2 with optional archive RPC for token precision |
@@ -39,89 +105,6 @@ Users choose whether to register each report on Sepolia. Reports stay local. The
 | Registry and testing | Solidity and Hardhat                                                       |
 | Testnet registration | MetaMask and Ethereum Sepolia                                              |
 | Version control      | GitHub                                                                     |
-
-## B11.2 – Temporary reviewer environment on Vercel Hobby
-
-**Prepared locally, not deployed.** Use the separate `reviewer-deployment` branch. Render setup was blocked by card verification. The local development instructions below are unchanged. This temporary personal, non-commercial review must remain within the [Hobby plan](https://vercel.com/docs/plans/hobby) and [fair use rules](https://vercel.com/docs/limits/fair-use-guidelines).
-
-### Architecture and configuration
-
-One project serves the Vite production build and the original API over HTTPS. The root [vercel.json](vercel.json) selects **Other** and runs the existing Vite build in `frontend/`. Only `reviewer-public/robots.txt` is public. The [Node function](api/reviewer.mjs) includes `frontend/dist/**` privately and reuses the B11.1 authentication handler for HTML, JS, CSS, health and API requests. Never set the public output to `frontend/dist` or the project root to `frontend`. That would bypass the intended protection. There is no separate backend URL, Vite development server, start command or PORT setting.
-
-| Setting | Required value |
-|---|---|
-| Project | Dedicated Hobby project, repository root, Framework Preset **Other**, Node.js **24.x** |
-| Install | From vercel.json: unset the four credentials, then `npm --prefix frontend ci --include=dev --no-audit --no-fund` |
-| Build | From vercel.json: unset the four credentials, then `npm --prefix frontend run build` |
-| Public output | `reviewer-public` only |
-| Function | `api/reviewer.mjs`, 90 seconds maximum, Fluid compute enabled |
-| Routing | The explicit `/` rewrite to `/api/reviewer` precedes the wildcard so the root reaches the authenticated handler without a path parameter. Direct function URLs require the same authentication. |
-
-See [Node runtime](https://vercel.com/docs/functions/runtimes/node-js), [Vite](https://vercel.com/docs/frameworks/frontend/vite), [project configuration](https://vercel.com/docs/project-configuration/vercel-json) and [function duration](https://vercel.com/docs/functions/configuring-functions/duration).
-
-### Setup after separate approval
-
-1. Use a personal Hobby account with free capacity remaining. Check Vercel requests, compute, transfer and firewall usage, Etherscan daily requests and Alchemy remaining compute units. Use free-only provider accounts with paid overages disabled. Stop if eligibility, capacity or cost is uncertain. Use newly issued credentials if any prior value has been disclosed.
-2. After approval of the deployment revision, prepare a clean snapshot of **only the approved commit**. In Ubuntu Bash at the repository root, verify the displayed revision against the approved hash. Use the existing authenticated [Vercel CLI](https://vercel.com/docs/cli/link) outside the app. No CLI dependency is required in the repository. Do not upload the developer working directory or connect the main branch.
-
-```bash
-git branch --show-current
-git status --short
-git rev-parse HEAD
-```
-
-Continue only on a clean `reviewer-deployment` at the approved B11.2 commit. Run in the same shell:
-
-```bash
-review=$(mktemp -d)
-git archive HEAD -- .vercelignore package.json vercel.json api reviewer-public backend/src frontend | tar -x -C "$review"
-cd "$review"
-vercel link
-```
-
-3. In the link prompts, select the Hobby scope and create a dedicated project (or link an empty reviewer project). Use `./` as root. Decline environment downloads and automatic Git integration. Linking is separate from publishing. In Project Settings confirm the table above, leave dashboard build overrides off and keep [Node 24.x](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions). Never use a preview or an existing unrelated app for these secrets.
-4. In **Settings → Environment Variables** add the following for **Production only** before deploying. Mark credentials sensitive. Use no `VITE_` prefixes, command-line secret arguments, local env uploads, wallet keys or keystores. The deployment commands remove the four credentials from the frontend install and build subprocesses. Never print environment values.
-
-| Variable | Value to provide privately |
-|---|---|
-| `REVIEWER_USER` | Temporary username, 1–64 ASCII letters, digits, dot, underscore or hyphen |
-| `REVIEWER_PASSWORD` | Unique password generated by a password manager, 20–128 printable ASCII characters without spaces |
-| `ETHERSCAN_API_KEY` | Free Mainnet API key for public transaction, receipt and block evidence |
-| `ETHEREUM_ARCHIVE_RPC_URL` | Alchemy Mainnet HTTPS endpoint at `eth-mainnet.g.alchemy.com` with its private `/v2/` key path, used only for historical ERC-20 precision |
-| `REVIEWER_START_UTC` | Required inclusive UTC start. Example for this review: `2026-12-23T12:00:00.000Z`. Choose the actual start after allowing time for deployment and firewall checks. |
-| `REVIEWER_END_UTC` | Required exclusive UTC end. Set `2026-12-29T00:00:00.000Z` for this review. Access ends at the beginning of 29 December UTC. |
-
-Use the exact format `YYYY-MM-DDTHH:mm:ss.sssZ` for both values. The end must be later than the start and at most 168 hours later. With the intended expiry the earliest valid start is `2026-12-22T00:00:00.000Z`. Missing or invalid settings fail closed (503). Before the start and at or after the end every application request returns 403, including requests using previously accepted credentials. First access and cold starts never move either boundary. Expiry cannot erase files already downloaded or close a loaded browser tab.
-
-5. In **Firewall → Configure → New Rule**, set a [WAF rate limit](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) for **Request Path starts with `/`**, **Fixed Window**, **60 requests per 600 seconds**, **IP** key, **Too Many Requests (429)**. Save and publish the rule. Use one project-wide rule without host, query or method exclusions. It must match ordinary pages, assets, `/api/transactions/...`, the direct function endpoint `/api/reviewer` and `/api/reviewer?reviewPath=...`. A transaction-path-only rule misses direct function access. Hobby includes one rate-limit rule. Confirm the rule is active for both direct and rewritten URLs before sharing. If configuration is unavailable until first deployment, schedule the start far enough ahead to activate the rule while access is closed.
-6. Only after explicit deployment authorization, from the linked clean snapshot run `vercel --prod` once. The [first deployment can be production even without this flag](https://vercel.com/docs/cli/deploy). Check the build output for one Node function and no public application assets. Never deploy from main. Do not disable platform protections on unrelated projects.
-7. Test only the HTTPS production URL in a private browser. Outside the window expect 403. Within it, confirm 401 without Basic credentials on `/`, `/index.html`, a known JS and CSS URL, `/health`, `/api/reviewer` and `/api/transactions/bad`. With valid credentials expect the UI, JS, CSS and health to return 200 and the malformed hash to return 400 without provider calls. Ensure `/.env` and source files are inaccessible. Wait at least one second between API probes. Stop if any protected content is public. Send the URL and temporary password through separate private channels. Never embed credentials in URLs or screenshots.
-8. Keep the session supervised. Close private windows and remove the temporary deployment/project after the review, including old deployment URLs. Revoke temporary credentials and check final usage. Editing environment variables alone does not remove access to previous deployments. Do not retain local copies of secrets.
-
-### Capacity and limitations
-
-- Each warm instance admits **one active lookup**, with a one-second cooldown after completion, up to 10 lookups per rolling minute and 30 per review window. A two-step claim uses two lookups. Invalid paths under the transaction prefix and provider failures consume slots. HTTP 429 supplies `Retry-After`. The current UI reports a generic retrieval error. Ten bad authorization headers within a minute temporarily block access to that instance, including legitimate users.
-- One uninterrupted instance can make at most 90 Etherscan and 120 Alchemy requests over the **entire review window**. The 30-lookup budget does not refresh daily. For N independent instances, including replacement instances, budget up to 90 × N and 120 × N respectively. Alchemy requests have method-specific compute costs. Count up to 30 × N groups of one chain check, one block read and two historical calls. Longer windows allow more cold starts. Include concurrent local use when checking allowances. No automatic retries.
-- **There is no global quota guarantee.** Serverless scale-out, cold starts and redeployments create fresh counters and may also exceed provider burst limits. The fixed UTC window survives restarts with the same configuration. It blocks new requests after expiry. Requests already admitted can finish. The WAF counter is per IP and region, independent of application instances. It does not impose a global cap. Monitor provider dashboards throughout and stop early if usage is unexpected. If a hard shared budget is required, do not publish until a provider-enforced cap or an approved shared limiter exists.
-- Browser Sepolia reads use PublicNode first and may repeat through dRPC. Reports remain local. Hosting logs can include public transaction identifiers and token addresses. A shared login cannot identify individual reviewers. The service has no wallet secrets. Use saved reports and references for access checks. No registration or deployment of a contract is needed.
-
-### Offline verification
-
-Run `node --test --test-isolation=none backend/test/reviewer.test.js` from the repository root. Tests cover configuration, access, rewrites, provider isolation and independent instances with a simulated clock. Build with `npm --prefix frontend run build` using the existing locked setup. Local tests do not establish Vercel packaging, hosted routing, TLS, WAF enforcement or actual provider quotas.
-
-## Run the frontend locally
-
-The frontend was tested with Node.js 24.21.0 and npm 11.19.0. From the repository root, install the locked dependencies and start the Vite development server.
-
-```sh
-cd frontend
-npm ci
-npm run dev
-```
-
-Open the local URL printed by Vite (usually http://localhost:5173/). The form defaults to a direct ETH transfer. Press Ctrl+C in the terminal to stop the server.
-
-To check the production build, run `npm run build` from `frontend/`. Vite writes the output to `frontend/dist/`.
 
 ## Validate claim inputs (B03)
 
@@ -141,40 +124,11 @@ Enter both times directly in UTC, to the second. The start is included and the e
 
 Run `node --test --test-isolation=none test/validation.test.js` from `frontend/` to repeat the offline validation tests.
 
-## Run the backend locally
-
-The local server uses the built-in Node.js HTTP module. The health check requires no package installation or API key. From the repository root, run these commands in a separate terminal.
-
-```sh
-cd backend
-npm start
-```
-
-Open [the health endpoint](http://127.0.0.1:3001/health) in a browser. The server listens only on this computer. Press Ctrl+C in the server terminal to stop it.
-
-With Node.js 24.21.0 and npm 11.19.0, `GET /health` returned HTTP 200 with `Content-Type: application/json` and the following body.
-
-```json
-{ "status": "ok" }
-```
-
-This check confirms that the local server responds. It makes no blockchain requests.
-
 ## Look up TX1 from the backend
 
 The standalone `getTransactionByHash(hash)` function in `backend/src/etherscan.js` uses Node.js fetch and [Etherscan API V2](https://docs.etherscan.io/api-reference/endpoint/ethgettransactionbyhash) on Ethereum Mainnet. No local server is needed.
 
-From the repository root in PowerShell, create the local file once.
-
-```powershell
-cd backend
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-git check-ignore .env
-```
-
-Confirm that Git prints `.env`. Open `backend/.env` locally and paste your Etherscan API key after `ETHERSCAN_API_KEY=`. Keep the example blank. Never put the key in frontend code, a Vite variable, shell history or Git. Avoid logging the request URL because it includes the key. If the project folder syncs to cloud storage, prefer injecting the variable directly into the backend process from a secret manager and omit `--env-file=.env`.
-
-Run this command from `backend/` with Node.js 24.21.0. Node loads the file for this process only.
+Use the [Quick Start configuration](#quick-start). Run this optional live request from `backend/` with Node.js 24.21.0. Omit `--env-file=.env` when injecting the key directly into the process. Avoid logging the provider URL because it includes the key.
 
 ```sh
 node --env-file=.env --input-type=module -e "import { getTransactionByHash } from './src/etherscan.js'; const tx = await getTransactionByHash('0xb34bbd6f3b174394e2e3aee3e441270da85482a38c82ba6ed4f69364fa649c11'); console.log(tx?.hash ?? 'Transaction unavailable')"
@@ -414,15 +368,9 @@ New reports include the submitted-reference limitation in `result.limitations` a
 
 ### B08 verification results
 
-From the repository root with Node.js 24.21.0 and frontend dependencies installed, run the first two commands offline. The last command requires the configured backend environment and makes live provider calls. It starts its own temporary loopback server and reuses TX1 evidence.
+See [test commands](#test-commands) for the current offline suite and optional live script.
 
-```sh
-node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js
-npm --prefix frontend run build
-node --env-file=backend/.env scripts/checkB08.mjs
-```
-
-On 2026-12-20 the 383 existing tests passed. The final suite passed 384/384 including a large-amount round trip and a limitation-only edit. The Vite production build passed. Codex ran these checks and the following live integration using the Appendix B inputs. Each row matched its expected outcome.
+On 2026-12-20 the 383 existing tests passed. The B08 suite passed 384/384 including a large-amount round trip and a limitation-only edit. The Vite production build passed. Codex ran these checks and the following live integration using the Appendix B inputs. Each row matched its expected outcome.
 
 | Case | Evidence and observed result | Export size |
 |---|---|---:|
@@ -453,6 +401,139 @@ The developer reported all 11 checks passed on 2026-12-21. To reproduce them, st
 
 The automated checks also cover ERC-20 precision, both sequence legs and the separate fund continuity limitation. See [DEVLOG.md](DEVLOG.md) for the R01–R24 results and review scope.
 
+## Use the existing Sepolia registry
+
+For a read-only demonstration, use the saved original file and its separate trusted reference. Neither the file nor the edited copy is bundled in this repository. The [B10.8 reference](#b108--final-acceptance-review-23-december-2026) is included below. A fresh verification changes `verifiedAt` and the digest even when all findings match. No redeployment, wallet or test ETH is required for rechecking.
+
+### EvidenceRegistry on Ethereum Sepolia
+
+The developer deployed the registry on 2026-12-22. Use this existing contract for B10 integration. No redeployment is needed.
+
+| Field | Verified value |
+|---|---|
+| Chain ID | 11155111 |
+| Contract | [`0xD35C872A6Bd7D36065c36EE2b54e807561B0953C`](https://sepolia.etherscan.io/address/0xD35C872A6Bd7D36065c36EE2b54e807561B0953C) |
+| Deployment transaction | [`0xc6998a859f9b7d1c5a6e03521816d9cab00ca8dfed692dcc3aaf161713c36d05`](https://sepolia.etherscan.io/tx/0xc6998a859f9b7d1c5a6e03521816d9cab00ca8dfed692dcc3aaf161713c36d05) |
+| Sender | `0x1D35b2E18936a0e792624f6fEee5A70c58d9154b` |
+| Block and receipt | 12388467, status 1 (success) |
+| Build | Solidity 0.8.30, Prague, contract source at `7c33f7f` |
+| Runtime Keccak-256 | `0x3e34adef05b34cd2ae1c5afdc5250fe1d678dedc4fd25bb0bba22d186a04a15e` |
+
+PublicNode and dRPC agreed on the deployment transaction and receipt. At block 12388480 the runtime code matched the B10.3C artifact byte for byte. A read-only lookup of the all-zero digest returned no record. See [B10.3E in the development log](DEVLOG.md) for gas costs and balance checks.
+
+**Independent deployment check (read-only).** Compare the Sepolia chain ID, deployment transaction, receipt status, block, sender and created address with the table. With a historical RPC, compare `eth_getCode` at block 12388480 to `deployedBytecode` in the [local build](#reproduce-the-local-contract-tests) artifact `artifacts/contracts/EvidenceRegistry.sol/EvidenceRegistry.json`. Compare the Keccak-256 of the runtime bytes with the table. The original read-only checks are recorded in [B10.3E](DEVLOG.md#2026-12-22--b103e--independent-sepolia-deployment-verification). A missing historical response leaves the check unresolved.
+
+### B10.7 – Independent report recheck
+
+1. Under **Import JSON report**, choose the original report. Import validates the file and calculates its canonical Keccak-256 digest locally. No wallet or backend is needed.
+2. Under **Check Sepolia registration**, load a separate UTF-8 JSON reference file (up to 4 KiB) or paste the JSON copied after direct confirmation. Keep the original file and trusted reference separate. The single digest field above this section is only for local comparison.
+3. Select **Check registration**. The app checks PublicNode first and may retry through dRPC. It sends the original reference digest and transaction hash, never the report or a replacement digest from an edited file.
+
+The reference must contain exactly four unique fields: numeric `chainId` 11155111, the deployed `contractAddress` listed above, and two 32-byte hex strings with a 0x prefix, `digest` and `transactionHash`. The app uses its fixed registry address. It checks the current record under the reference digest, then verifies the direct transaction, receipt, block and historical record. The original submitter and registration time must agree across both reads.
+
+#### Manual recheck results (developer reported, 8/8 passed)
+
+Use the saved direct registration with MetaMask disconnected. Work on copies for edits. No new registration is needed.
+
+| Test | Action | Expected and observed result |
+|---|---|---|
+| I01 | Load the original report and direct reference | Integrity verified |
+| I02 | Change only JSON whitespace | Integrity verified |
+| I03 | Change a valid claim amount string and keep the original reference | Digest mismatch after the direct link is verified |
+| I04 | Substitute a well-formed unregistered digest in a copy of the reference | No registration found |
+| I05 | Supply an incorrect chain ID | Invalid reference |
+| I06 | Use the contract deployment transaction hash | Invalid reference after the null-destination fix and manual retest |
+| I07 | Check without a network connection | Evidence unavailable, no integrity verdict |
+| I08 | Clear the reference during a pending check | No stale result |
+
+Automated tests also cover reordered JSON keys, duplicate and extra reference fields, unsupported contracts and inconsistent transaction or registry evidence.
+
+A match establishes integrity relative to that trusted reference. It does not re-run the Mainnet investigation or establish factual accuracy, ownership or authorship. Read failures and unavailable historical data do not establish that a report was changed.
+
+### Optional registration of a new report
+
+**This action sends a Sepolia transaction.** It is outside the read-only demonstration. Use a test-only MetaMask account on Sepolia with test ETH for gas.
+
+**B10.5 – Optional digest submission.** Below report import, **Connect wallet** requests MetaMask access. **Register digest** applies only to the current completed verification, never an imported file. Check the displayed digest and Sepolia account. Approval in MetaMask can spend test ETH and publicly associate the address with the digest. The JSON stays local. Reject any open prompt if the report, account or network changes.
+
+The app checks for an existing record before requesting submission. A submitted transaction is unconfirmed. Rejection allows a manual retry. A submitted, duplicate or uncertain result blocks another attempt for that digest in this page session. Check wallet activity before retrying after a reload.
+
+### B10.6 – Registration confirmation and reference
+
+The developer reported that **R01–R05 passed for direct registration**, including a successful live Sepolia registration. Confirmation requires a direct transaction to EvidenceRegistry with exact `register(bytes32)` calldata. A wallet can wrap the call in an EIP-7702 delegation. Such a call may register the digest successfully but cannot produce a supported reference. Check the original transaction before retrying. Do not register an already recorded digest again.
+
+After MetaMask returns a transaction hash, the app keeps the original digest, submitting account and hash together for the lifetime of the page. Editing the form, switching networks or changing accounts leaves these entries intact. Save the hash before reloading or closing the page.
+
+The app checks PublicNode first and may repeat the full check once through dRPC. **Check status** repeats only the read requests. No check can resend a transaction.
+
+| Status | Meaning |
+|---|---|
+| Pending | The transaction is visible but has no block or receipt yet. Check again later. |
+| Failed | The receipt reports unsuccessful execution. |
+| Unavailable | The RPC could not establish the result. Check again before considering any new action. |
+| Mismatch | Transaction or registry details disagree with the original submission. No reference is issued. |
+| Confirmed | The successful receipt and transaction match the expected sender, registry and register call. The registry entry matches the sender and block time. This checks inclusion, not finality. |
+
+Use **Copy registration reference** after confirmation. Save the JSON object containing `chainId`, `contractAddress`, `digest` and `transactionHash` separately from the original report. If clipboard access fails, select the displayed JSON manually. The report file and digest remain unchanged.
+
+### B10.8 – Final acceptance review (23 December 2026)
+
+**Approved by the developer.** The direct Sepolia workflow met the B10 criteria in the [approved plan](EvidenceCheck-Project-Plan.pdf), pages 5–7 and 10. The developer reported 24/24 manual passes. The live direct registration and recheck used the following separate reference. It belongs to the saved report and must not be added to the report JSON.
+
+```json
+{
+  "chainId": 11155111,
+  "contractAddress": "0xD35C872A6Bd7D36065c36EE2b54e807561B0953C",
+  "digest": "0x0b9f1b72e38c7fab02e093b82c00a1e732fe43bd051958d3b7e37e520c5e0fec",
+  "transactionHash": "0x00b3735b8588976aed81e2a9b8f0fcfd222d140a66901612942a2d25d3410d81"
+}
+```
+
+[Direct registration transaction on Sepolia](https://sepolia.etherscan.io/tx/0x00b3735b8588976aed81e2a9b8f0fcfd222d140a66901612942a2d25d3410d81) · [Detailed evidence and limitations](DEVLOG.md)
+
+| Evidence | Result |
+|---|---|
+| W01–W11 | 11/11 manual passes for optional MetaMask access, network and account changes, cancellation and wallet-independent reports |
+| R01–R05 | 5/5 manual passes for the direct registration workflow, including live registration and a separate reference |
+| I01–I08 | 8/8 manual passes, including detection of a changed amount and the corrected I06 deployment reference case |
+| B10 offline run | 423 application tests and 4 deployment guard tests passed. Vite production build passed. |
+| Existing contract evidence | 11/11 Hardhat tests passed in B09. C06–C09 rejected same-wallet and other-wallet duplicates and preserved the original record. B10.3E matched deployed runtime code to that build. |
+
+### Sepolia read fallback (B11.3)
+
+During a developer check of the hosted app, PublicNode returned the correct mined transaction but `eth_getTransactionReceipt` returned `null`. The developer confirmed that https://sepolia.drpc.org returned a successful receipt and matching historical registry record. Its CORS preflight from the Vercel production origin returned HTTP 204. Future browser requests can still fail.
+
+Both confirmation and independent recheck start with PublicNode. For unavailable or incomplete evidence, the browser discards that attempt and starts again on dRPC, including the latest lookup for rechecks. Each provider must independently pass the chain, direct transaction, receipt, block and historical registry checks. The reviewer CSP permits both RPC origins. A retry can add latency and expose public identifiers to both providers. Neither receives the report.
+
+A changed report does not affect retry eligibility. Both providers look up only the original reference digest and transaction hash. Once the registration is verified, a different local digest always produces **Digest mismatch**. If the registration cannot be verified, the app reports the registration outcome instead.
+
+Invalid references, missing registry records, pending transactions, reverts and contradictory registration evidence stop retries. A failed or contradictory receipt stops verification before the transaction request. A missing block hash or number permits a retry only if no supplied identifier conflicts with the receipt. If neither provider supplies enough evidence, verification remains unavailable. There is no provider consensus or guarantee of historical access.
+
+**Limits for the demonstration.** Use the saved report and reference for read-only rechecks. Only direct registry calls are supported. A delegated EIP-7702 call can succeed on-chain yet fail confirmation. One provider must supply all required current and historical data. Confirmation establishes block inclusion, not finality. Save the reference before closing the page. Anyone with the digest can register first. The digest and submitting address are public. The temporary Zod risk acceptance covers controlled local development and Sepolia testing only.
+
+## Test commands
+
+Run from the repository root after installing the frontend dependencies. The B12.2 offline run passed 447/447 Node tests. B11.3 also recorded 11/11 separate Hardhat tests and a successful production build. Earlier milestone counts are historical snapshots.
+
+### Offline application tests and build
+
+```sh
+node --test --test-isolation=none backend/test/*.test.js frontend/test/*.test.js blockchain/test/deploy.test.js
+npm --prefix frontend run build
+```
+
+These tests use simulated provider responses and local servers. They include reviewer routing, fallback and deployment guards. They require no wallet or provider credentials. The build writes `frontend/dist/`. The [isolated Hardhat procedure](#reproduce-the-local-contract-tests) runs separately on a local chain. Its setup can download packages and a compiler.
+
+### Optional live Mainnet integration
+
+Only run this after configuring both backend variables and checking remaining provider allowances.
+
+```sh
+node --env-file=backend/.env scripts/checkB08.mjs
+```
+
+Omit `--env-file=backend/.env` if both variables are already in the process environment. The script starts a temporary loopback server and reuses TX1 evidence. It consumes Etherscan and Alchemy quota. Browser lookups and Sepolia rechecks also use live services. None of these read operations submits a transaction.
+
 ## Local contract registry (B09)
 
 [EvidenceRegistry.sol](blockchain/contracts/EvidenceRegistry.sol) accepts a 32-byte digest. The browser uses its Sepolia deployment for optional registration and independent rechecks. The B08 report stays local.
@@ -465,7 +546,7 @@ The automated checks also cover ERC-20 precision, both sequence legs and the sep
 
 Use Ubuntu 24.04 on WSL 2 with an ext4 home directory and Linux Node.js 24.21.0 installed through NVM (npm 11.19.0). Start Ubuntu Bash at the EvidenceCheck repository root. The following subshell prints a new temporary directory and copies only five inputs into it. Keep edits in the original repository. Run the entire block again for a fresh build. npm and Hardhat may need network access for packages and compiler downloads. No wallet, provider credentials or running server are required.
 
-**Keep blockchain installations outside OneDrive.** On the tested machine Windows Smart App Control blocked the Windows EDR binary. Earlier installs on the Windows mount encountered file locks and permission errors. Leave the incomplete Windows `blockchain/node_modules` unused. The Linux workflow keeps dependencies, artifacts and build output off the synchronized drive.
+**Keep blockchain installations outside OneDrive.** On the tested machine Windows Smart App Control blocked the Windows EDR binary. Earlier installs on the Windows mount encountered file locks and permission errors. Keep the Linux installation separate from Windows dependencies. The Linux workflow keeps dependencies, artifacts and build output off the synchronized drive.
 
 ```bash
 (
@@ -505,23 +586,11 @@ On 2026-12-22 Hardhat 3.25.0 compiled one Solidity source with solc 0.8.30 (Prag
 
 ### Dependency warnings
 
-npm reported four high-severity findings in the Hardhat dependency tree. The earlier detailed audit traced them to [Zod 3.25.76](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The suggested forced fix would downgrade Hardhat to version 2. Keep the lockfile and review compatible fixes separately. npm also flagged the esbuild 0.28.2 postinstall script as lacking explicit approval under `allowScripts`. No approvals or dependency versions were changed.
+The B10 audit reported four high-severity findings in the Hardhat dependency tree. The earlier detailed audit traced them to [Zod 3.25.76](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The suggested forced fix would downgrade Hardhat to version 2. Keep the lockfile and review compatible fixes separately. npm also flagged the esbuild 0.28.2 postinstall script as lacking explicit approval under `allowScripts`. No approvals or dependency versions were changed.
 
-### EvidenceRegistry on Ethereum Sepolia
+## Historical contract deployment
 
-The developer deployed the registry on 2026-12-22. Use this existing contract for B10 integration. No redeployment is needed.
-
-| Field | Verified value |
-|---|---|
-| Chain ID | 11155111 |
-| Contract | [`0xD35C872A6Bd7D36065c36EE2b54e807561B0953C`](https://sepolia.etherscan.io/address/0xD35C872A6Bd7D36065c36EE2b54e807561B0953C) |
-| Deployment transaction | [`0xc6998a859f9b7d1c5a6e03521816d9cab00ca8dfed692dcc3aaf161713c36d05`](https://sepolia.etherscan.io/tx/0xc6998a859f9b7d1c5a6e03521816d9cab00ca8dfed692dcc3aaf161713c36d05) |
-| Sender | `0x1D35b2E18936a0e792624f6fEee5A70c58d9154b` |
-| Block and receipt | 12388467, status 1 (success) |
-| Build | Solidity 0.8.30, Prague, contract source at `7c33f7f` |
-| Runtime Keccak-256 | `0x3e34adef05b34cd2ae1c5afdc5250fe1d678dedc4fd25bb0bba22d186a04a15e` |
-
-PublicNode and dRPC agreed on the deployment transaction and receipt. At block 12388480 the runtime code matched the B10.3C artifact byte for byte. A read-only lookup of the all-zero digest returned no record. See [B10.3E in the development log](DEVLOG.md) for gas costs and balance checks.
+These notes describe the recorded deployment for audit purposes. Skip this section for normal use, read-only verification and local contract testing. [DEVLOG.md](DEVLOG.md) preserves the original workspace details, artifact checks, deployment and independent read-back in B10.3.
 
 ### B10.2 – Original deployment preparation
 
@@ -545,53 +614,13 @@ The following notes describe the original deployment. Running the script again w
 
 The developer completed this setup. No new deployer or deployment is needed for registration or rechecking.
 
-Use the existing Ubuntu WSL 2 blockchain workspace on ext4. Keep the keystore outside Git, shared folders and cloud sync. Use a regular user and a private interactive terminal without tracing or recording. Choose a long, unique password and keep it in a password manager. Reserve this account exclusively for Sepolia test ETH.
+The original setup used Ubuntu WSL 2 on ext4 with the locked blockchain dependencies. The [wallet creation script](blockchain/scripts/create-sepolia-wallet.sh) required the explicit `--create-sepolia-wallet` flag, hidden password entry and a private home directory outside Git and cloud sync. It wrote an encrypted keystore at `$HOME/.evidencecheck-sepolia/deployer.json`. The directory and file permissions were 700 and 600 respectively. Deployment used the compiled artifact and the separately guarded [deployment script](blockchain/scripts/deploy.js). Repeating these steps would create a different wallet or contract.
 
-The following commands **create a new wallet**. Run once only after review. The script path assumes the repository is under the Windows user profile shown below.
+## Temporary reviewer hosting
 
-```bash
-(
-  set -e
-  cd "$HOME/evidencecheck-b095.zQvSzbxI"
-  export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$PATH"
-  bash /mnt/c/Users/aamod/source/EvidenceCheck/blockchain/scripts/create-sepolia-wallet.sh --create-sepolia-wallet
-)
-```
+The temporary authenticated Vercel environment supported B11 evaluation. It is separate from the local application. Render preparation stopped at card verification. The live results below identify the deployments tested and do not indicate whether a deployment is still accessible. External reviewer feedback is **Pending**.
 
-Enter the password twice at the hidden prompts. Save the single public address printed on success. The encrypted file for later B10.2 use is `$HOME/.evidencecheck-sepolia/deployer.json`. Check permissions without reading its contents:
-
-```bash
-stat -c '%a %U %n' "$HOME/.evidencecheck-sepolia" "$HOME/.evidencecheck-sepolia/deployer.json"
-```
-
-Expect 700 for the directory and 600 for the file, both owned by your WSL user. Stop on any error or unexpected permissions. An existing directory blocks creation. Never delete or overwrite it to retry. Keep an encrypted backup in a private location separate from the password. Never share the file, password, recovery phrase or private key. This procedure does not fund the account or contact a network.
-
-## Current development status
-
-### B10.8 – Final acceptance review (23 December 2026)
-
-**Approved by the developer.** The direct Sepolia workflow met the B10 criteria in the [approved plan](EvidenceCheck-Project-Plan.pdf), pages 5–7 and 10. The developer reported 24/24 manual passes. The live direct registration and recheck used the following separate reference. It belongs to the saved report and must not be added to the report JSON.
-
-```json
-{
-  "chainId": 11155111,
-  "contractAddress": "0xD35C872A6Bd7D36065c36EE2b54e807561B0953C",
-  "digest": "0x0b9f1b72e38c7fab02e093b82c00a1e732fe43bd051958d3b7e37e520c5e0fec",
-  "transactionHash": "0x00b3735b8588976aed81e2a9b8f0fcfd222d140a66901612942a2d25d3410d81"
-}
-```
-
-[Direct registration transaction on Sepolia](https://sepolia.etherscan.io/tx/0x00b3735b8588976aed81e2a9b8f0fcfd222d140a66901612942a2d25d3410d81) · [Detailed evidence and limitations](DEVLOG.md)
-
-| Evidence | Result |
-|---|---|
-| W01–W11 | 11/11 manual passes for optional MetaMask access, network and account changes, cancellation and wallet-independent reports |
-| R01–R05 | 5/5 manual passes for the direct registration workflow, including live registration and a separate reference |
-| I01–I08 | 8/8 manual passes, including detection of a changed amount and the corrected I06 deployment reference case |
-| Final offline run | 423 application tests and 4 deployment guard tests passed. Vite production build passed. |
-| Existing contract evidence | 11/11 Hardhat tests passed in B09. C06–C09 rejected same-wallet and other-wallet duplicates and preserved the original record. B10.3E matched deployed runtime code to that build. |
-
-#### B11.3 live acceptance (2026-12-25)
+### B11.3 live acceptance (2026-12-25)
 
 The developer performed these checks manually across two deployments. The separate automated fallback tests used mocked RPC responses.
 
@@ -603,72 +632,115 @@ The developer performed these checks manually across two deployments. The separa
 | Production `5ce34d7` | Tampered report | Digest mismatch |
 | Production `5ce34d7` | dRPC fallback | The browser Network panel showed seven successful dRPC requests before the app verified the original report. |
 
-#### Sepolia read fallback (B11.3)
+### Historical B11.2 Vercel configuration
 
-During a live reviewer check, PublicNode returned the correct mined transaction but `eth_getTransactionReceipt` returned `null`. The developer confirmed that https://sepolia.drpc.org returned a successful receipt and matching historical registry record. Its CORS preflight from the Vercel production origin returned HTTP 204. Future browser requests can still fail.
+The following runbook records the temporary setup, including the original review dates and removal procedure. Skip it for local use. It grants no deployment approval. The older standalone reviewer server additionally requires `PORT` and uses a rolling daily budget. The Vercel function uses the fixed review window below.
 
-Both confirmation and independent recheck start with PublicNode. For unavailable or incomplete evidence, the browser discards that attempt and starts again on dRPC, including the latest lookup for rechecks. Each provider must independently pass the chain, direct transaction, receipt, block and historical registry checks. The reviewer CSP permits both RPC origins. A retry can add latency and expose public identifiers to both providers. Neither receives the report.
+### Architecture and configuration
 
-A changed report does not affect retry eligibility. Both providers look up only the original reference digest and transaction hash. Once the registration is verified, a different local digest always produces **Digest mismatch**. If the registration cannot be verified, the app reports the registration outcome instead.
+One project serves the Vite production build and the original API over HTTPS. The root [vercel.json](vercel.json) selects **Other** and runs the existing Vite build in `frontend/`. Only `reviewer-public/robots.txt` is public. The [Node function](api/reviewer.mjs) includes `frontend/dist/**` privately and reuses the B11.1 authentication handler for HTML, JS, CSS, health and API requests. Never set the public output to `frontend/dist` or the project root to `frontend`. That would bypass the intended protection. There is no separate backend URL, Vite development server, start command or PORT setting.
 
-Invalid references, missing registry records, pending transactions, reverts and contradictory registration evidence stop retries. A failed or contradictory receipt stops verification before the transaction request. A missing block hash or number permits a retry only if no supplied identifier conflicts with the receipt. If neither provider supplies enough evidence, verification remains unavailable. There is no provider consensus or guarantee of historical access.
-
-**Limits for the demonstration.** Use the saved report and reference for read-only rechecks. Only direct registry calls are supported. A delegated EIP-7702 call can succeed on-chain yet fail confirmation. One provider must supply all required current and historical data. Confirmation establishes block inclusion, not finality. Save the reference before closing the page. Anyone with the digest can register first. The digest and submitting address are public. The temporary Zod risk acceptance covers controlled local development and Sepolia testing only.
-
-### B10.7 – Independent report recheck
-
-1. Under **Import JSON report**, choose the original report. Import validates the file and calculates its canonical Keccak-256 digest locally. No wallet or backend is needed.
-2. Under **Check Sepolia registration**, load a separate UTF-8 JSON reference file (up to 4 KiB) or paste the JSON copied after direct confirmation. Keep the original file and trusted reference separate. The single digest field above this section is only for local comparison.
-3. Select **Check registration**. The app checks PublicNode first and may retry through dRPC. It sends the original reference digest and transaction hash, never the report or a replacement digest from an edited file.
-
-The reference must contain exactly four unique fields: numeric `chainId` 11155111, the deployed `contractAddress` listed above, and two 32-byte hex strings with a 0x prefix, `digest` and `transactionHash`. The app uses its fixed registry address. It checks the current record under the reference digest, then verifies the direct transaction, receipt, block and historical record. The original submitter and registration time must agree across both reads.
-
-#### Manual recheck results (developer reported, 8/8 passed)
-
-Use the saved direct registration with MetaMask disconnected. Work on copies for edits. No new registration is needed.
-
-| Test | Action | Expected and observed result |
-|---|---|---|
-| I01 | Load the original report and direct reference | Integrity verified |
-| I02 | Change only JSON whitespace | Integrity verified |
-| I03 | Change a valid claim amount string and keep the original reference | Digest mismatch after the direct link is verified |
-| I04 | Substitute a well-formed unregistered digest in a copy of the reference | No registration found |
-| I05 | Supply an incorrect chain ID | Invalid reference |
-| I06 | Use the contract deployment transaction hash | Invalid reference after the null-destination fix and manual retest |
-| I07 | Check without a network connection | Evidence unavailable, no integrity verdict |
-| I08 | Clear the reference during a pending check | No stale result |
-
-Automated tests also cover reordered JSON keys, duplicate and extra reference fields, unsupported contracts and inconsistent transaction or registry evidence.
-
-A match establishes integrity relative to that trusted reference. It does not re-run the Mainnet investigation or establish factual accuracy, ownership or authorship. Read failures and unavailable historical data do not establish that a report was changed.
-
-### B10.6 – Registration confirmation and reference
-
-The developer reported that **R01–R05 passed for direct registration**, including a successful live Sepolia registration. Confirmation requires a direct transaction to EvidenceRegistry with exact `register(bytes32)` calldata. A wallet can wrap the call in an EIP-7702 delegation. Such a call may register the digest successfully but cannot produce a supported reference. Check the original transaction before retrying. Do not register an already recorded digest again.
-
-After MetaMask returns a transaction hash, the app keeps the original digest, submitting account and hash together for the lifetime of the page. Editing the form, switching networks or changing accounts leaves these entries intact. Save the hash before reloading or closing the page.
-
-The app checks PublicNode first and may repeat the full check once through dRPC. **Check status** repeats only the read requests. No check can resend a transaction.
-
-| Status | Meaning |
+| Setting | Required value |
 |---|---|
-| Pending | The transaction is visible but has no block or receipt yet. Check again later. |
-| Failed | The receipt reports unsuccessful execution. |
-| Unavailable | The RPC could not establish the result. Check again before considering any new action. |
-| Mismatch | Transaction or registry details disagree with the original submission. No reference is issued. |
-| Confirmed | The successful receipt and transaction match the expected sender, registry and register call. The registry entry matches the sender and block time. This checks inclusion, not finality. |
+| Project | Dedicated Hobby project, repository root, Framework Preset **Other**, Node.js **24.x** |
+| Install | From vercel.json: unset the four credentials, then `npm --prefix frontend ci --include=dev --no-audit --no-fund` |
+| Build | From vercel.json: unset the four credentials, then `npm --prefix frontend run build` |
+| Public output | `reviewer-public` only |
+| Function | `api/reviewer.mjs`, 90 seconds maximum, Fluid compute enabled |
+| Routing | The explicit `/` rewrite to `/api/reviewer` precedes the wildcard so the root reaches the authenticated handler without a path parameter. Direct function URLs require the same authentication. |
 
-Use **Copy registration reference** after confirmation. Save the JSON object containing `chainId`, `contractAddress`, `digest` and `transactionHash` separately from the original report. If clipboard access fails, select the displayed JSON manually. The report file and digest remain unchanged.
+See [Node runtime](https://vercel.com/docs/functions/runtimes/node-js), [Vite](https://vercel.com/docs/frameworks/frontend/vite), [project configuration](https://vercel.com/docs/project-configuration/vercel-json) and [function duration](https://vercel.com/docs/functions/configuring-functions/duration).
 
-**B10.5 – Optional digest submission.** Below report import, **Connect wallet** requests MetaMask access. **Register digest** applies only to the current completed verification, never an imported file. Check the displayed digest and Sepolia account. Approval in MetaMask can spend test ETH and publicly associate the address with the digest. The JSON stays local. Reject any open prompt if the report, account or network changes.
+### Historical setup requiring separate approval
 
-The app checks for an existing record before requesting submission. A submitted transaction is unconfirmed. Rejection allows a manual retry. A submitted, duplicate or uncertain result blocks another attempt for that digest in this page session. Check wallet activity before retrying after a reload.
+1. Use a personal Hobby account with free capacity remaining. Check Vercel requests, compute, transfer and firewall usage, Etherscan daily requests and Alchemy remaining compute units. Use free-only provider accounts with paid overages disabled. Stop if eligibility, capacity or cost is uncertain. Use newly issued credentials if any prior value has been disclosed.
+2. After approval of the deployment revision, prepare a clean snapshot of **only the approved commit**. In Ubuntu Bash at the repository root, verify the displayed revision against the approved hash. Use the existing authenticated [Vercel CLI](https://vercel.com/docs/cli/link) outside the app. No CLI dependency is required in the repository. Do not upload the developer working directory or connect the main branch.
+
+```bash
+git branch --show-current
+git status --short
+git rev-parse HEAD
+```
+
+Continue only on a clean `reviewer-deployment` at the approved deployment commit. Run in the same shell:
+
+```bash
+review=$(mktemp -d)
+git archive HEAD -- .vercelignore package.json vercel.json api reviewer-public backend/src frontend | tar -x -C "$review"
+cd "$review"
+vercel link
+```
+
+3. In the link prompts, select the Hobby scope and create a dedicated project (or link an empty reviewer project). Use `./` as root. Decline environment downloads and automatic Git integration. Linking is separate from publishing. In Project Settings confirm the table above, leave dashboard build overrides off and keep [Node 24.x](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions). Never use a preview or an existing unrelated app for these secrets.
+4. In **Settings → Environment Variables** add the following for **Production only** before deploying. Mark credentials sensitive. Use no `VITE_` prefixes, command-line secret arguments, local env uploads, wallet keys or keystores. The deployment commands remove the four credentials from the frontend install and build subprocesses. Never print environment values.
+
+| Variable | Value to provide privately |
+|---|---|
+| `REVIEWER_USER` | Temporary username, 1–64 ASCII letters, digits, dot, underscore or hyphen |
+| `REVIEWER_PASSWORD` | Unique password generated by a password manager, 20–128 printable ASCII characters without spaces |
+| `ETHERSCAN_API_KEY` | Free Mainnet API key for public transaction, receipt and block evidence |
+| `ETHEREUM_ARCHIVE_RPC_URL` | Alchemy Mainnet HTTPS endpoint at `eth-mainnet.g.alchemy.com` with its private `/v2/` key path, used only for historical ERC-20 precision |
+| `REVIEWER_START_UTC` | Required inclusive UTC start. Example for this review: `2026-12-23T12:00:00.000Z`. Choose the actual start after allowing time for deployment and firewall checks. |
+| `REVIEWER_END_UTC` | Required exclusive UTC end. Set `2026-12-29T00:00:00.000Z` for this review. Access ends at the beginning of 29 December UTC. |
+
+Use the exact format `YYYY-MM-DDTHH:mm:ss.sssZ` for both values. The end must be later than the start and at most 168 hours later. With the intended expiry the earliest valid start is `2026-12-22T00:00:00.000Z`. Missing or invalid settings fail closed (503). Before the start and at or after the end every application request returns 403, including requests using previously accepted credentials. First access and cold starts never move either boundary. Expiry cannot erase files already downloaded or close a loaded browser tab.
+
+5. In **Firewall → Configure → New Rule**, set a [WAF rate limit](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) for **Request Path starts with `/`**, **Fixed Window**, **60 requests per 600 seconds**, **IP** key, **Too Many Requests (429)**. Save and publish the rule. Use one project-wide rule without host, query or method exclusions. It must match ordinary pages, assets, `/api/transactions/...`, the direct function endpoint `/api/reviewer` and `/api/reviewer?reviewPath=...`. A transaction-path-only rule misses direct function access. Hobby includes one rate-limit rule. Confirm the rule is active for both direct and rewritten URLs before sharing. If configuration is unavailable until first deployment, schedule the start far enough ahead to activate the rule while access is closed.
+6. Only after explicit deployment authorization, from the linked clean snapshot run `vercel --prod` once. The [first deployment can be production even without this flag](https://vercel.com/docs/cli/deploy). Check the build output for one Node function and no public application assets. Never deploy from main. Do not disable platform protections on unrelated projects.
+7. Test only the HTTPS production URL in a private browser. Outside the window expect 403. Within it, confirm 401 without Basic credentials on `/`, `/index.html`, a known JS and CSS URL, `/health`, `/api/reviewer` and `/api/transactions/bad`. With valid credentials expect the UI, JS, CSS and health to return 200 and the malformed hash to return 400 without provider calls. Ensure `/.env` and source files are inaccessible. Wait at least one second between API probes. Stop if any protected content is public. Send the URL and temporary password through separate private channels. Never embed credentials in URLs or screenshots.
+8. Keep the session supervised. Close private windows and remove the temporary deployment/project after the review, including old deployment URLs. Revoke temporary credentials and check final usage. Editing environment variables alone does not remove access to previous deployments. Do not retain local copies of secrets.
+
+### Capacity and limitations
+
+- Each warm instance admits **one active lookup**, with a one-second cooldown after completion, up to 10 lookups per rolling minute and 30 per review window. A two-step claim uses two lookups. Invalid paths under the transaction prefix and provider failures consume slots. HTTP 429 supplies `Retry-After`. The current UI reports a generic retrieval error. Ten bad authorization headers within a minute temporarily block access to that instance, including legitimate users.
+- One uninterrupted instance can make at most 90 Etherscan and 120 Alchemy requests over the **entire review window**. The 30-lookup budget does not refresh daily. For N independent instances, including replacement instances, budget up to 90 × N and 120 × N respectively. Alchemy requests have method-specific compute costs. Count up to 30 × N groups of one chain check, one block read and two historical calls. Longer windows allow more cold starts. Include concurrent local use when checking allowances. The Mainnet backend does not retry automatically.
+- **There is no global quota guarantee.** Serverless scale-out, cold starts and redeployments create fresh counters and may also exceed provider burst limits. The fixed UTC window survives restarts with the same configuration. It blocks new requests after expiry. Requests already admitted can finish. The WAF counter is per IP and region, independent of application instances. It does not impose a global cap. Monitor provider dashboards throughout and stop early if usage is unexpected. If a hard shared budget is required, do not publish until a provider-enforced cap or an approved shared limiter exists.
+- Browser Sepolia reads use PublicNode first and may repeat through dRPC. Reports remain local. Hosting logs can include public transaction identifiers and token addresses. A shared login cannot identify individual reviewers. The service has no wallet secrets. Use saved reports and references for access checks. No registration or deployment of a contract is needed.
+
+### Offline verification
+
+Run `node --test --test-isolation=none backend/test/reviewer.test.js` from the repository root. Tests cover configuration, access, rewrites, provider isolation and independent instances with a simulated clock. Build with `npm --prefix frontend run build` using the existing locked setup. Local tests do not establish Vercel packaging, hosted routing, TLS, WAF enforcement or actual provider quotas.
+
+## Licences and provider terms
+
+**All sources in this section were reviewed on 25 December 2026.** This is a technical inventory and a record of open questions. It does not certify compliance or establish redistribution rights.
+
+### Dependency licences
+
+The [frontend lockfile](frontend/package-lock.json) lists 57 package entries and the [blockchain lockfile](blockchain/package-lock.json) lists 93, excluding the two project roots. Counts include transitive dependencies, repeated entries and platform variants. The local backend uses Node built-ins. The [npm licence field](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#license) records package declarations.
+
+| Licence text | Frontend | Blockchain | Handover considerations |
+|---|---:|---:|---|
+| [MIT](https://opensource.org/license/mit) | 40 | 91 | Includes React, ethers and Hardhat. Retain the copyright and permission notices with copies or substantial portions. |
+| [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | 2 | 0 | Includes canonicalize and detect-libc. Check section 4 for licence copies, change notices, attribution and any applicable NOTICE file. |
+| [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/) | 12 | 0 | Lightning CSS and platform variants are development entries. If distributing covered executables, review covered source availability and notice duties under sections 3.1–3.2. |
+| [ISC](https://opensource.org/license/isc) | 1 | 1 | Preserve copyright and permission notices for picocolors and semver. |
+| [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) | 1 | 0 | Preserve source-map-js notices, conditions and disclaimer in the applicable distribution form. Avoid implied endorsement. |
+| [0BSD](https://opensource.org/license/0bsd) | 1 | 1 | tslib permits use and redistribution without a notice condition in the licence text. |
+
+The installed versions and licence files for all 14 frontend entries outside the development set agreed with the lockfile categories. This check did not inspect every platform binary, compiler component or final browser bundle. Before redistributing a build, check exactly what it contains and supply the applicable licence texts and notices. No project-wide licence was inferred from dependencies or the contract's `UNLICENSED` marker.
+
+### Service terms and open questions
+
+| Source | Relevance to this handover |
+|---|---|
+| [Etherscan API terms](https://etherscan.io/apiterms) and [rate limits](https://docs.etherscan.io/rate-limits) | The indexed terms dated 15 June 2026 cover application integration and restrict copying and reuse. The AI section separately addresses external sharing and retention. Confirm current account rights for saved API-derived reports, test data and sharing with reviewers or a public repository. Educational use alone does not establish permission. The reviewed free tier lists 3 calls per second and 100,000 per day on selected chains. |
+| [Alchemy terms](https://legal.alchemy.com/) and [throughput](https://www.alchemy.com/docs/reference/throughput) | Sections 2.1, 2.3 and 2.11 address permitted use, authorised users, volume and free-tier availability. Confirm account coverage for third-party review and remaining compute capacity. School approval covers project scope only. |
+| [PublicNode terms](https://www.publicnode.com/terms) | Blockchain data may be displayed in applications. Respect usage limits, avoid endpoint resale and expect possible throttling or missing historical state. |
+| [dRPC terms](https://drpc.org/terms-of-use), [Sepolia endpoint](https://drpc.org/chainlist/ethereum-sepolia-rpc) and [limits](https://drpc.org/docs/howitworks/ratelimiting) | The provider lists the public endpoint. Section 1.3 of its general terms describes account registration. Confirm how that requirement applies to anonymous browser fallback and external reviewers. Successful requests establish technical access only. |
+| [Vercel terms](https://vercel.com/legal/terms), [Hobby plan](https://vercel.com/docs/plans/hobby) and [fair use](https://vercel.com/docs/limits/fair-use-guidelines) | Temporary hosting only. Check personal or non-commercial eligibility, usage limits and content handling, including the Hobby model-training provisions, before any further sharing. The local workflow does not use Vercel. |
+
+Keep the demonstration reports outside Git pending a decision on sharing rights, privacy and developer approval. Even public addresses, transaction identifiers and timestamps can be linked to individuals. The review did not inspect account-specific agreements, dashboard settings or usage balances.
+
+## Historical milestone results
+
+These figures describe the individual development stages. See [test commands](#test-commands) for the consolidated handover results.
 
 **B10.4 – Approved.** The developer confirmed all 11 manual browser tests passed. W01–W04 covered startup without a prompt, missing MetaMask, rejection and successful Sepolia connection. W05–W09 covered network changes in both directions, account switching, revocation and reconnection. W10–W11 confirmed wallet-independent export/import and preservation of results during network changes.
 
 **B09 – Local registry verification passed.** The clean WSL build passed 11/11 contract tests. The existing 384/384 application tests and the Vite production build passed at that stage.
 
-**B08 – Local reports and digest verification passed all documented checks.** The developer confirmed [11 manual checks](#b08-manual-browser-tests). After the submitted-reference change, 384/384 automated tests passed and the production build passed. Developer review remains pending.
+**B08 – Local reports and digest verification passed all documented checks.** The developer confirmed [11 manual checks](#b08-manual-browser-tests). After the submitted-reference change, 384/384 automated tests passed and the production build passed.
 
 **B02 – Etherscan API integration is technically complete** within the API limitations above. All 21 offline tests passed. On 16 December 2026, live TX1 requests confirmed the hash, sender, recipient, value (0.1 ETH), block number (25,286,315), successful execution and block time (10 June 2026 at 10:01:23 UTC) from Appendix B of the [approved project plan](EvidenceCheck-Project-Plan.pdf). See the [development log](DEVLOG.md) for test results and limitations.
 
