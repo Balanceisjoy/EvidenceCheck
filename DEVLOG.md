@@ -880,3 +880,17 @@ The developer reported W01–W11 (11/11), R01–R05 (5/5, direct workflow) and I
 - Check receipt identity and failure before requesting the transaction. Compare each supplied block identifier against the receipt before treating missing fields as incomplete. A conflicting hash or number stops verification even when another field is absent.
 - Five focused tests failed before correction. The combined Node command above passed 447/447 after correction, including the throwing transaction mock, original lookup keys, edited report and block identity cases. The isolated WSL contract suite passed 11/11. Production build passed (198 modules). git diff --check passed.
 - Await developer review. Provider responses were mocked. Hosted checks remain pending. No commit, push or deployment.
+
+### 2026-12-25 - B11.3 live acceptance completed
+
+The developer confirmed two results on the preceding reviewer deployment.
+
+- Direct ETH verification returned **Supports**.
+- ERC-20 historical precision was verified at 6 decimals.
+
+On production commit `5ce34d7`, the developer manually checked both reports and the dRPC fallback.
+
+- The original report returned **Report integrity verified**. The browser Network panel showed seven successful dRPC requests before that result appeared.
+- The tampered report returned **Digest mismatch**.
+
+These hosted observations complete the pending live acceptance checks. They are separate from the earlier automated runs (447 Node tests and 11 isolated contract tests). The automated Sepolia fallback tests used mocked RPC responses.

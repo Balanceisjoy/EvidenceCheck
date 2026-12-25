@@ -591,6 +591,18 @@ Expect 700 for the directory and 600 for the file, both owned by your WSL user. 
 | Final offline run | 423 application tests and 4 deployment guard tests passed. Vite production build passed. |
 | Existing contract evidence | 11/11 Hardhat tests passed in B09. C06–C09 rejected same-wallet and other-wallet duplicates and preserved the original record. B10.3E matched deployed runtime code to that build. |
 
+#### B11.3 live acceptance (2026-12-25)
+
+The developer performed these checks manually across two deployments. The separate automated fallback tests used mocked RPC responses.
+
+| Deployment | Hosted check | Developer-confirmed result |
+|---|---|---|
+| Preceding reviewer deployment | Direct ETH verification | Supports |
+| Preceding reviewer deployment | ERC-20 historical precision | Verified at 6 decimals |
+| Production `5ce34d7` | Original report | Report integrity verified |
+| Production `5ce34d7` | Tampered report | Digest mismatch |
+| Production `5ce34d7` | dRPC fallback | The browser Network panel showed seven successful dRPC requests before the app verified the original report. |
+
 #### Sepolia read fallback (B11.3)
 
 During a live reviewer check, PublicNode returned the correct mined transaction but `eth_getTransactionReceipt` returned `null`. The developer confirmed that https://sepolia.drpc.org returned a successful receipt and matching historical registry record. Its CORS preflight from the Vercel production origin returned HTTP 204. Future browser requests can still fail.
