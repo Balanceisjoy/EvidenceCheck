@@ -1,7 +1,7 @@
 import { getAddress, isHexString, ZeroAddress } from 'ethers'
 import { parseStrictJson } from './reportImport.js'
 import { hashReport } from './reportHash.js'
-import { checkRegistration, readSepolia } from './confirmation.js'
+import { checkRegistration, verifySepolia } from './confirmation.js'
 import { abi, chainId, registry } from './registry.js'
 import { SEPOLIA } from './wallet.js'
 
@@ -17,7 +17,7 @@ function parseReference(text) {
   return { digest: ref.digest.toLowerCase(), transactionHash: ref.transactionHash.toLowerCase() }
 }
 
-export async function recheckReport(report, text, rpc = readSepolia) {
+export async function recheckReport(report, text, rpc) {
   let ref
   try {
     ref = parseReference(text)
@@ -26,6 +26,13 @@ export async function recheckReport(report, text, rpc = readSepolia) {
   }
   if (!ref) return 'invalid'
   const calculated = hashReport(report)
+  const status = await verifySepolia(reader => recheckWithReader(ref, reader), rpc,
+    outcome => outcome === 'unavailable')
+  if (status === 'verified' && calculated !== ref.digest) return 'mismatch'
+  return status === 'pending' ? 'unavailable' : status
+}
+
+async function recheckWithReader(ref, rpc) {
   try {
     if (await rpc('eth_chainId') !== chainId) return 'unavailable'
     // Always use the trusted reference key, even when the file has changed.
@@ -40,8 +47,7 @@ export async function recheckReport(report, text, rpc = readSepolia) {
 
     const result = await checkRegistration({ ...ref, sender, expectedTimestamp: timestamp }, rpc)
     if (result.status === 'failed' || result.status === 'mismatch') return 'invalid'
-    if (result.status !== 'confirmed') return 'unavailable'
-    return calculated === ref.digest ? 'verified' : 'mismatch'
+    return result.status === 'confirmed' ? 'verified' : result.status
   } catch {
     return 'unavailable'
   }

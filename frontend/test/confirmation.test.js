@@ -62,14 +62,14 @@ test('a reverted receipt is failed and cannot produce a reference', async () => 
   const f = fixture()
   f.receipt.status = '0x0'
   assert.deepEqual(await f.check(), { status: 'failed' })
-  assert.equal(f.calls.length, 3)
+  assert.deepEqual(f.calls.map(([method]) => method), ['eth_chainId', 'eth_getTransactionReceipt'])
 })
 
 test('unknown transaction, missing receipt for mined transaction or invalid RPC data are unavailable', async () => {
   for (const changes of [
     { eth_getTransactionReceipt: null, eth_getTransactionByHash: null },
     { eth_getTransactionReceipt: null }, { eth_chainId: '0x1' },
-    { eth_getBlockByNumber: { hash: id('reorg') } }, { eth_call: '0x' }
+    { eth_getBlockByNumber: { hash: id('block') } }, { eth_call: '0x' }
   ]) {
     const f = fixture()
     Object.assign(f.responses, changes)
@@ -107,6 +107,6 @@ test('read-only PublicNode request handles RPC errors without wallet fallback', 
       ? { result: '0xaa36a7' } : { error: { code: -32000 } }) })
   })
   assert.deepEqual(await checkRegistration(submission), { status: 'unavailable' })
-  assert.deepEqual(calls, ['eth_chainId', 'eth_getTransactionReceipt'].map(method =>
-    ['https://ethereum-sepolia-rpc.publicnode.com', method, 'omit']))
+  assert.deepEqual(calls, ['https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.drpc.org']
+    .flatMap(url => ['eth_chainId', 'eth_getTransactionReceipt'].map(method => [url, method, 'omit'])))
 })

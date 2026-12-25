@@ -5,6 +5,7 @@ import { directResult } from '../src/directResult.js'
 import { verifyDirectEth } from '../src/verifyDirectEth.js'
 import { prepareExport } from '../src/reportExport.js'
 import { importReport } from '../src/reportImport.js'
+import { checkRegistration } from '../src/confirmation.js'
 import { recheckReport } from '../src/recheck.js'
 
 const sender = '0x' + '1'.repeat(40)
@@ -117,4 +118,138 @@ test('wrong RPC chain, malformed results, absent transaction, pending receipt an
     assert.equal(await recheckReport(original.report, text, f.rpc), 'unavailable')
   }
   assert.equal(await recheckReport(original.report, text, () => { throw new Error() }), 'unavailable')
+})
+
+function providers(t) {
+  const primary = fixture()
+  const fallback = fixture()
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const { method, params } = JSON.parse(options.body)
+    const source = url === 'https://ethereum-sepolia-rpc.publicnode.com' ? primary : fallback
+    const result = source.rpc(method, params)
+    if (source === fallback) assert.equal(url, 'https://sepolia.drpc.org')
+    return Response.json({ jsonrpc: '2.0', id: 1, result })
+  })
+  return { primary, fallback }
+}
+
+const submission = { digest, transactionHash, sender }
+
+test('mined transaction without receipt restarts every read on dRPC in both flows', async t => {
+  const { primary, fallback } = providers(t)
+  primary.responses.eth_getTransactionReceipt = null
+  assert.deepEqual(await checkRegistration(submission), { status: 'confirmed', reference })
+  const confirmation = ['eth_chainId', 'eth_getTransactionReceipt', 'eth_getTransactionByHash',
+    'eth_getBlockByNumber', 'eth_call']
+  assert.deepEqual(primary.calls.map(call => call[0]), confirmation.slice(0, 3))
+  assert.deepEqual(fallback.calls.map(call => call[0]), confirmation)
+  fallback.calls.length = 0
+  assert.equal(await recheckReport(original.report, text), 'verified')
+  assert.deepEqual(fallback.calls.map(call => call[0]), ['eth_chainId', 'eth_call', ...confirmation])
+  assert.deepEqual(fallback.calls.filter(([m]) => m === 'eth_call').map(([, p]) => p[1]), ['latest', '0x12'])
+})
+
+test('complementary gaps never combine and fallback must pass historical checks', async t => {
+  const { primary, fallback } = providers(t)
+  primary.responses['0x12'] = '0x'
+  fallback.responses.eth_getTransactionReceipt = null
+  assert.equal(await recheckReport(original.report, text), 'unavailable')
+  assert.deepEqual(await checkRegistration(submission), { status: 'unavailable' })
+  assert.ok(fallback.calls.length)
+  fallback.responses.eth_getTransactionReceipt = fallback.receipt
+  fallback.responses['0x12'] = record(true, sender, 101)
+  assert.equal(await recheckReport(original.report, text), 'invalid')
+  assert.deepEqual(await checkRegistration(submission), { status: 'mismatch' })
+})
+
+test('success, invalid references, missing records, reverts and pending transactions stop before dRPC', async t => {
+  const { primary, fallback } = providers(t)
+  assert.equal(await recheckReport(original.report, '{}'), 'invalid')
+  assert.deepEqual(primary.calls, [])
+  assert.equal(await recheckReport(original.report, text), 'verified')
+  primary.responses.latest = record(false, ZeroAddress, 0)
+  assert.equal(await recheckReport(original.report, text), 'missing')
+  primary.responses.latest = record(true, sender, 100)
+  primary.receipt.status = '0x0'
+  assert.equal(await recheckReport(original.report, text), 'invalid')
+  assert.deepEqual(await checkRegistration(submission), { status: 'failed' })
+  primary.responses.eth_getTransactionReceipt = null
+  primary.tx.blockNumber = null
+  assert.equal(await recheckReport(original.report, text), 'unavailable')
+  assert.deepEqual(await checkRegistration(submission), { status: 'pending' })
+  primary.tx.input = data('lookup')
+  assert.equal(await recheckReport(original.report, text), 'invalid')
+  assert.deepEqual(await checkRegistration(submission), { status: 'mismatch' })
+  assert.deepEqual(fallback.calls, [])
+})
+
+test('a missing transaction cannot override a failed or unrelated receipt', async t => {
+  const { primary, fallback } = providers(t)
+  primary.responses.eth_getTransactionByHash = null
+  primary.receipt.status = '0x0'
+  assert.equal(await recheckReport(original.report, text), 'invalid')
+  primary.receipt.status = '0x1'
+  primary.receipt.transactionHash = id('other')
+  assert.deepEqual(await checkRegistration(submission), { status: 'mismatch' })
+  assert.deepEqual(fallback.calls, [])
+})
+
+test('an edited report still verifies only the original reference on dRPC and returns mismatch', async t => {
+  const { primary, fallback } = providers(t)
+  primary.responses.eth_getTransactionReceipt = null
+  const edited = structuredClone(original.report)
+  edited.result.claim.amount = '2'
+  assert.equal(await recheckReport(edited, text), 'mismatch')
+  for (const [source, tags] of [[primary, ['latest']], [fallback, ['latest', '0x12']]]) {
+    assert.deepEqual(source.calls.filter(([m]) => m === 'eth_call'), tags.map(tag =>
+      ['eth_call', [{ to: contractAddress, data: data('lookup') }, tag]]))
+    assert.deepEqual(source.calls.filter(([m]) => m.startsWith('eth_getTransaction')), [
+      ['eth_getTransactionReceipt', [transactionHash]], ['eth_getTransactionByHash', [transactionHash]]
+    ])
+  }
+  fallback.responses.eth_getTransactionReceipt = null
+  assert.equal(await recheckReport(edited, text), 'unavailable')
+})
+
+test('terminal receipts stop before a throwing transaction request', async t => {
+  const { primary, fallback } = providers(t)
+  Object.defineProperty(primary.responses, 'eth_getTransactionByHash', {
+    get() { throw new Error('transaction unavailable') }
+  })
+  for (const [change, status] of [
+    [{ status: '0x0' }, 'failed'], [{ transactionHash: id('other') }, 'mismatch'],
+    [{ from: claim.recipient }, 'mismatch'], [{ to: null }, 'mismatch'], [{ to: sender }, 'mismatch']
+  ]) {
+    primary.responses.eth_getTransactionReceipt = { ...primary.receipt, ...change }
+    assert.deepEqual(await checkRegistration(submission), { status })
+    assert.equal(await recheckReport(original.report, text), 'invalid')
+  }
+  assert.ok(!primary.calls.some(([m]) => m === 'eth_getTransactionByHash'))
+  assert.deepEqual(fallback.calls, [])
+})
+
+test('conflicting block identities stop both flows even if other fields are missing', async t => {
+  const { primary, fallback } = providers(t)
+  for (const block of [{ hash: id('other') }, { number: '0x13' },
+    { hash: id('other'), number: '0x12', timestamp: '0x64' }]) {
+    primary.responses.eth_getBlockByNumber = block
+    assert.deepEqual(await checkRegistration(submission), { status: 'mismatch' })
+    assert.equal(await recheckReport(original.report, text), 'invalid')
+  }
+  primary.tx.blockNumber = '0x13'
+  delete primary.tx.blockHash
+  assert.deepEqual(await checkRegistration(submission), { status: 'mismatch' })
+  assert.deepEqual(fallback.calls, [])
+})
+
+test('incomplete block evidence without a conflict permits a full retry', async t => {
+  const { primary, fallback } = providers(t)
+  for (const block of [null, { hash: id('block') }, { number: '0x12' }]) {
+    primary.responses.eth_getBlockByNumber = block
+    fallback.calls.length = 0
+    assert.equal(await recheckReport(original.report, text), 'verified')
+    assert.equal(fallback.calls.at(-1)[1][1], '0x12')
+  }
+  delete primary.tx.blockHash
+  assert.equal((await checkRegistration(submission)).status, 'confirmed')
 })

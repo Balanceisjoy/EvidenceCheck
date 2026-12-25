@@ -11,6 +11,7 @@
     }
   },
   "rewrites": [
+    { "source": "/", "destination": "/api/reviewer" },
     { "source": "/:reviewPath*", "destination": "/api/reviewer?reviewPath=:reviewPath*" }
   ]
 }

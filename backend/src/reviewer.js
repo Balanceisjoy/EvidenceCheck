@@ -71,7 +71,7 @@ export function createReviewerHandler(config, directory = dist, now = Date.now) 
     response.setHeader('Referrer-Policy', 'no-referrer')
     response.setHeader('X-Robots-Tag', 'noindex, nofollow')
     response.setHeader('Content-Security-Policy',
-      "default-src 'self'; connect-src 'self' https://ethereum-sepolia-rpc.publicnode.com; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+      "default-src 'self'; connect-src 'self' https://ethereum-sepolia-rpc.publicnode.com https://sepolia.drpc.org; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
     const time = now()
     if (config.start !== undefined && !(time >= config.start && time < config.end)) {
       response.writeHead(403)

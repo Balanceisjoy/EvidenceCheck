@@ -25,6 +25,7 @@ export function RegistrationStatus({ submission }) {
   return (
     <div className="references">
       <h3>Sepolia submission</h3>
+      <p>PublicNode checks the registration first. If evidence is unavailable, dRPC repeats the check.</p>
       <p>Original digest</p>
       <code>{submission.digest}</code>
       <p>Submitting account</p>

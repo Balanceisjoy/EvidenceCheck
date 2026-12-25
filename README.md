@@ -55,7 +55,7 @@ One project serves the Vite production build and the original API over HTTPS. Th
 | Build | From vercel.json: unset the four credentials, then `npm --prefix frontend run build` |
 | Public output | `reviewer-public` only |
 | Function | `api/reviewer.mjs`, 90 seconds maximum, Fluid compute enabled |
-| Routing | All application paths rewrite to the function. Direct function URLs require the same authentication. |
+| Routing | The explicit `/` rewrite to `/api/reviewer` precedes the wildcard so the root reaches the authenticated handler without a path parameter. Direct function URLs require the same authentication. |
 
 See [Node runtime](https://vercel.com/docs/functions/runtimes/node-js), [Vite](https://vercel.com/docs/frameworks/frontend/vite), [project configuration](https://vercel.com/docs/project-configuration/vercel-json) and [function duration](https://vercel.com/docs/functions/configuring-functions/duration).
 
@@ -103,7 +103,7 @@ Use the exact format `YYYY-MM-DDTHH:mm:ss.sssZ` for both values. The end must be
 - Each warm instance admits **one active lookup**, with a one-second cooldown after completion, up to 10 lookups per rolling minute and 30 per review window. A two-step claim uses two lookups. Invalid paths under the transaction prefix and provider failures consume slots. HTTP 429 supplies `Retry-After`. The current UI reports a generic retrieval error. Ten bad authorization headers within a minute temporarily block access to that instance, including legitimate users.
 - One uninterrupted instance can make at most 90 Etherscan and 120 Alchemy requests over the **entire review window**. The 30-lookup budget does not refresh daily. For N independent instances, including replacement instances, budget up to 90 × N and 120 × N respectively. Alchemy requests have method-specific compute costs. Count up to 30 × N groups of one chain check, one block read and two historical calls. Longer windows allow more cold starts. Include concurrent local use when checking allowances. No automatic retries.
 - **There is no global quota guarantee.** Serverless scale-out, cold starts and redeployments create fresh counters and may also exceed provider burst limits. The fixed UTC window survives restarts with the same configuration. It blocks new requests after expiry. Requests already admitted can finish. The WAF counter is per IP and region, independent of application instances. It does not impose a global cap. Monitor provider dashboards throughout and stop early if usage is unexpected. If a hard shared budget is required, do not publish until a provider-enforced cap or an approved shared limiter exists.
-- Browser Sepolia reads still use PublicNode directly. Reports remain local. Hosting logs can include public transaction identifiers and token addresses. A shared login cannot identify individual reviewers. The service has no wallet secrets. Use saved reports and references for access checks. No registration or deployment of a contract is needed.
+- Browser Sepolia reads use PublicNode first and may repeat through dRPC. Reports remain local. Hosting logs can include public transaction identifiers and token addresses. A shared login cannot identify individual reviewers. The service has no wallet secrets. Use saved reports and references for access checks. No registration or deployment of a contract is needed.
 
 ### Offline verification
 
@@ -591,13 +591,23 @@ Expect 700 for the directory and 600 for the file, both owned by your WSL user. 
 | Final offline run | 423 application tests and 4 deployment guard tests passed. Vite production build passed. |
 | Existing contract evidence | 11/11 Hardhat tests passed in B09. C06–C09 rejected same-wallet and other-wallet duplicates and preserved the original record. B10.3E matched deployed runtime code to that build. |
 
-**Limits for the demonstration.** Use the saved report and reference for read-only rechecks. Only direct registry calls are supported. A delegated EIP-7702 call can succeed on-chain yet fail confirmation. PublicNode must supply both current and historical data. Confirmation establishes block inclusion, not finality. Save the reference before closing the page. Anyone with the digest can register first. The digest and submitting address are public. The temporary Zod risk acceptance covers controlled local development and Sepolia testing only.
+#### Sepolia read fallback (B11.3)
+
+During a live reviewer check, PublicNode returned the correct mined transaction but `eth_getTransactionReceipt` returned `null`. The developer confirmed that https://sepolia.drpc.org returned a successful receipt and matching historical registry record. Its CORS preflight from the Vercel production origin returned HTTP 204. Future browser requests can still fail.
+
+Both confirmation and independent recheck start with PublicNode. For unavailable or incomplete evidence, the browser discards that attempt and starts again on dRPC, including the latest lookup for rechecks. Each provider must independently pass the chain, direct transaction, receipt, block and historical registry checks. The reviewer CSP permits both RPC origins. A retry can add latency and expose public identifiers to both providers. Neither receives the report.
+
+A changed report does not affect retry eligibility. Both providers look up only the original reference digest and transaction hash. Once the registration is verified, a different local digest always produces **Digest mismatch**. If the registration cannot be verified, the app reports the registration outcome instead.
+
+Invalid references, missing registry records, pending transactions, reverts and contradictory registration evidence stop retries. A failed or contradictory receipt stops verification before the transaction request. A missing block hash or number permits a retry only if no supplied identifier conflicts with the receipt. If neither provider supplies enough evidence, verification remains unavailable. There is no provider consensus or guarantee of historical access.
+
+**Limits for the demonstration.** Use the saved report and reference for read-only rechecks. Only direct registry calls are supported. A delegated EIP-7702 call can succeed on-chain yet fail confirmation. One provider must supply all required current and historical data. Confirmation establishes block inclusion, not finality. Save the reference before closing the page. Anyone with the digest can register first. The digest and submitting address are public. The temporary Zod risk acceptance covers controlled local development and Sepolia testing only.
 
 ### B10.7 – Independent report recheck
 
 1. Under **Import JSON report**, choose the original report. Import validates the file and calculates its canonical Keccak-256 digest locally. No wallet or backend is needed.
 2. Under **Check Sepolia registration**, load a separate UTF-8 JSON reference file (up to 4 KiB) or paste the JSON copied after direct confirmation. Keep the original file and trusted reference separate. The single digest field above this section is only for local comparison.
-3. Select **Check registration**. The app reads public Sepolia data from PublicNode. It sends the original reference digest and transaction hash, never the report or a replacement digest from an edited file.
+3. Select **Check registration**. The app checks PublicNode first and may retry through dRPC. It sends the original reference digest and transaction hash, never the report or a replacement digest from an edited file.
 
 The reference must contain exactly four unique fields: numeric `chainId` 11155111, the deployed `contractAddress` listed above, and two 32-byte hex strings with a 0x prefix, `digest` and `transactionHash`. The app uses its fixed registry address. It checks the current record under the reference digest, then verifies the direct transaction, receipt, block and historical record. The original submitter and registration time must agree across both reads.
 
@@ -626,7 +636,7 @@ The developer reported that **R01–R05 passed for direct registration**, includ
 
 After MetaMask returns a transaction hash, the app keeps the original digest, submitting account and hash together for the lifetime of the page. Editing the form, switching networks or changing accounts leaves these entries intact. Save the hash before reloading or closing the page.
 
-The app checks once through the public Sepolia RPC at PublicNode. **Check status** repeats only the read requests. No check can resend a transaction.
+The app checks PublicNode first and may repeat the full check once through dRPC. **Check status** repeats only the read requests. No check can resend a transaction.
 
 | Status | Meaning |
 |---|---|

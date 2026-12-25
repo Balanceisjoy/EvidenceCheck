@@ -57,7 +57,7 @@ export function ReportRecheck({ report }) {
           setStatus('')
         }} />
       </div>
-      <p>Only public registration details are sent to PublicNode. The report stays local.</p>
+      <p>Only public registration details are sent to PublicNode and, if evidence is unavailable, dRPC. The report stays local.</p>
       <button type="button" disabled={!text.trim() || status === 'checking'} onClick={check}>
         Check registration
       </button>

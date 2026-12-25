@@ -80,6 +80,8 @@ test('authenticated service serves only build entries and shares the original AP
   for (const [url, type] of [['/', 'text/html'], ['/assets/app-test.js', 'text/javascript'], ['/assets/app-test.css', 'text/css']]) {
     const res = await get(url)
     assert.equal(res.status, 200)
+    assert.ok(res.headers.get('content-security-policy').includes(
+      "connect-src 'self' https://ethereum-sepolia-rpc.publicnode.com https://sepolia.drpc.org;"))
     assert.ok(res.headers.get('content-type').startsWith(type))
     assert.equal(await res.text(), files[url === '/' ? 'index.html' : url.slice(1)])
   }
@@ -207,7 +209,10 @@ test('Vercel builds Vite privately with Node 24 and routes to one function', () 
   assert.deepEqual(readdirSync(new URL('api/', root)), ['reviewer.mjs'])
   assert.equal(config.functions['api/reviewer.mjs'].includeFiles, 'frontend/dist/**')
   assert.equal(config.functions['api/reviewer.mjs'].maxDuration, 90)
-  assert.deepEqual(config.rewrites, [{ source: '/:reviewPath*', destination: '/api/reviewer?reviewPath=:reviewPath*' }])
+  assert.deepEqual(config.rewrites, [
+    { source: '/', destination: '/api/reviewer' },
+    { source: '/:reviewPath*', destination: '/api/reviewer?reviewPath=:reviewPath*' }
+  ])
 })
 
 test('Vercel rejects absent secrets or invalid UTC windows without starting an open service', async t => {
