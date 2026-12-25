@@ -894,3 +894,14 @@ On production commit `5ce34d7`, the developer manually checked both reports and 
 - The tampered report returned **Digest mismatch**.
 
 These hosted observations complete the pending live acceptance checks. They are separate from the earlier automated runs (447 Node tests and 11 isolated contract tests). The automated Sepolia fallback tests used mocked RPC responses.
+
+### 2026-12-25 - B11.4 technical evaluation draft
+
+- Codex prepared [EVALUATION.md](EVALUATION.md) for developer review from the approved plan, README and prior log entries. It distinguishes live retrieval, replay, simulations and manual acceptance across the two reviewer deployments.
+- Checked all ten Appendix B rows, table structure, linked Markdown headings and Sepolia identifiers against the recorded evidence. No new application tests, provider calls, transactions or deployments were performed.
+- External reviewer feedback remains pending. Record the review separately when available.
+
+### 2026-12-25 - B11.4 technical evaluation approved
+
+- The developer approved the technical evaluation. Added the per-instance hosting limits, absence of a global provider quota guarantee and temporary Zod risk acceptance for controlled local development and Sepolia testing only.
+- External reviewer feedback remains pending.
