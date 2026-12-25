@@ -513,7 +513,11 @@ Invalid references, missing registry records, pending transactions, reverts and 
 
 ## Test commands
 
-Run from the repository root after installing the frontend dependencies. The B12.2 offline run passed 447/447 Node tests. B11.3 also recorded 11/11 separate Hardhat tests and a successful production build. Earlier milestone counts are historical snapshots.
+**B12.3 verification approved on 25 December 2026.** A clean checkout of `3edea50` installed from the existing lockfiles with Node.js 24.21.0 and npm 11.19.0. Both local servers started, the health check returned HTTP 200 and Vite forwarded a malformed hash to the backend for local rejection. All **458 tests passed** (447 Node tests and 11 isolated Hardhat tests). The production build passed with 198 modules. Earlier counts describe individual milestones.
+
+The offline tests required no private credentials. This run excluded live Mainnet and Sepolia requests. The [dependency warnings](#dependency-warnings) remain open. See the [verification record](DEVLOG.md#2026-12-25---b123-final-verification) for installation details and link-check limits. External reviewer feedback remains **Pending**.
+
+Run the following commands from the repository root after installing the frontend dependencies.
 
 ### Offline application tests and build
 
