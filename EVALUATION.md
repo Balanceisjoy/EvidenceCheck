@@ -1,10 +1,10 @@
 # B11.4 Technical evaluation
 
-**Technical evaluation approved by the developer · 25 December 2026 · External reviewer feedback Pending**
+**Technical evaluation approved by the developer · 25 December 2026 · Written external feedback received on 30 December 2026**
 
 All ten Appendix B cases produced the expected outcomes in the recorded tests. The clearest boundary is the result for TX1 and TX3. The records support two transfers in order. They do not establish that the same funds moved through both transfers. The developer also registered a report digest on Sepolia, verified the original report and detected an edited amount.
 
-The documented results meet the technical acceptance criteria on page 10 of the [approved project plan](EvidenceCheck-Project-Plan.pdf#page=10). Whether an external reviewer can explain the outcomes and their limits remains open.
+The documented results meet the technical acceptance criteria on page 10 of the [approved project plan](EvidenceCheck-Project-Plan.pdf#page=10). The [external review](#external-reviewer-feedback) provides qualitative evidence of how the reviewer interpreted the results.
 
 ## Evidence and method
 
@@ -79,12 +79,29 @@ Separate **mocked regression tests** exercised the retry rules. If PublicNode re
 ## Deviations and remaining limits
 
 - **Historical precision.** The plan specified Etherscan V2 for Mainnet retrieval. The school approved supplementary Alchemy archive reads on 22 December (DEVLOG, “School approval and historical ERC-20 precision”). Equal precision at the parent and execution block boundaries cannot rule out a temporary change within the block. Without sufficient precision evidence the app cannot confirm the token amount.
-- **Reviewer access.** The [local workflow](README.md#quick-start) is the primary handover path. A temporary authenticated Vercel deployment supplemented it for asynchronous review. A shared login cannot identify individual reviewers. Hosted technical checks provide no evidence of reviewer comprehension.
+- **Reviewer access.** The [local workflow](README.md#quick-start) is the primary handover path. The temporary Vercel deployment supported asynchronous review, including a limited period of password-free access. A shared login cannot identify individual reviewers. Hosted technical checks provide no evidence of reviewer comprehension.
 - **Hosting quotas.** Each warm Vercel instance allows 10 lookups per rolling minute and 30 per review window. New instances start with fresh counters. The firewall counts requests per IP and region, so neither limit guarantees a global cap on provider usage.
 - **Dependency risk.** The temporary risk acceptance for [Zod 3.25.76 in the Hardhat dependency tree](README.md#dependency-warnings) covers only controlled local development and Sepolia testing. It does not extend to production use.
 - **Registration scope.** A separate EIP-7702 delegated call succeeded on-chain but failed the direct target and calldata requirements (DEVLOG B10.7–B10.8). It is excluded from the direct pass. Confirmation establishes block inclusion without guaranteeing finality. Both RPC providers can lack historical data.
 - **Planned exclusions.** Findings apply to the supplied references. The application does not discover transactions, inspect internal ETH transfers, trace longer paths or attribute addresses. A contradiction for one reference cannot rule out another payment.
 
-## External reviewer feedback · Pending
+## External reviewer feedback
 
-No external feedback is recorded here. The user evaluation remains open. Appendix B asks the reviewer to explain Supports, Contradicts and Insufficient evidence in their own words and to explain why T06 can pass while T08 remains unresolved. Record the review date, cases attempted, explanations, misunderstandings and any resulting changes after the session. If the review does not take place, document that explicitly in the final evaluation.
+On 30 December 2026 the reviewer gave a favourable written assessment of the degree project. They saw practical value in checking blockchain investigation reports and handing findings over to another analyst.
+
+### Reported observations and limits
+
+- **Transfer check.** The reviewer reported a successful personal test of a 1,000 USDT transfer with six matching checks. The developer did not independently reproduce this test. It is separate from the planned T02 case involving 100 USDC.
+- **Interpreting results.** The reviewer valued the distinction between evidence that supports a claim, evidence that contradicts it and insufficient evidence. In discussing the two-step example in the guide, the reviewer recognised that two successive transfers in chronological order through a common intermediate address do not establish that the outgoing transfer used the same funds. This example illustrates the distinction between verifying the sequence (T06) and assessing continuity of funds (T08).
+- **Report integrity.** The reviewer discussed I03, where the declared amount changed from 0.1 to 0.2 ETH while the observed amount and original verdict stayed unchanged. Comparing the edited report with a separately retained original digest reveals the change. A matching digest establishes that the report content matches the reference. Assessing factual accuracy still requires checking the claim against the underlying evidence.
+
+The feedback does not document formal completion of every Appendix B acceptance criterion. It leaves the ten planned case results and 458 automated tests recorded at the verified baseline `67105b8` unchanged. The [later reviewer access tests](DEVLOG.md#2026-12-30---reviewer-access-and-written-feedback) concern hosting only.
+
+### Recommendations for future development
+
+The reviewer suggested the following improvements for future work outside the approved scope.
+
+- State the final verdict more explicitly and show how many checks matched out of the total.
+- Provide direct blockchain explorer links and access to the technical data behind each result.
+- Briefly explain what a transaction hash and a token contract address identify.
+- Compare transactions, receipts, events and blocks across independent providers. Identify discrepancies explicitly and explain how they affect the verdict. The existing Sepolia fallback retries an incomplete check without systematically comparing providers.

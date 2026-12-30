@@ -6,7 +6,7 @@ EvidenceCheck is a blockchain development degree project. The local web applicat
 
 ## Quick Start
 
-Use the local app for the handover. The [technical evaluation](EVALUATION.md) is approved. External reviewer feedback is **Pending**. The [project plan](EvidenceCheck-Project-Plan.pdf#page=9) contains the public test inputs.
+Use the local app for the handover. The [technical evaluation](EVALUATION.md) is approved. The developer received [written external feedback](EVALUATION.md#external-reviewer-feedback) on 30 December 2026. The [project plan](EvidenceCheck-Project-Plan.pdf#page=9) contains the public test inputs.
 
 **Prerequisites.** Start in the repository root with Node.js 24.21.0, npm 11.19.0 (tested versions), a modern browser and two terminals. Installation downloads packages. Mainnet verification requires internet access. You can import and compare a saved report locally without a wallet, provider key, database, hosting account or Hardhat.
 
@@ -515,7 +515,9 @@ Invalid references, missing registry records, pending transactions, reverts and 
 
 **B12.3 verification approved on 25 December 2026.** A clean checkout of `3edea50` installed from the existing lockfiles with Node.js 24.21.0 and npm 11.19.0. Both local servers started, the health check returned HTTP 200 and Vite forwarded a malformed hash to the backend for local rejection. All **458 tests passed** (447 Node tests and 11 isolated Hardhat tests). The production build passed with 198 modules. Earlier counts describe individual milestones.
 
-The offline tests required no private credentials. This run excluded live Mainnet and Sepolia requests. The [dependency warnings](#dependency-warnings) remain open. See the [verification record](DEVLOG.md#2026-12-25---b123-final-verification) for installation details and link-check limits. External reviewer feedback remains **Pending**.
+The offline tests required no private credentials. This run excluded live Mainnet and Sepolia requests. The [dependency warnings](#dependency-warnings) remain open. See the [verification record](DEVLOG.md#2026-12-25---b123-final-verification) for installation details and link-check limits.
+
+The verified baseline `67105b8` records these 458 automated tests and the [ten planned evaluation cases](EVALUATION.md#appendix-b--mainnet-claims). A [separate run](DEVLOG.md#2026-12-30---reviewer-access-and-written-feedback) at `c0cee14` passed all 14 targeted reviewer tests.
 
 Run the following commands from the repository root after installing the frontend dependencies.
 
@@ -622,7 +624,9 @@ The original setup used Ubuntu WSL 2 on ext4 with the locked blockchain dependen
 
 ## Temporary reviewer hosting
 
-The temporary authenticated Vercel environment supported B11 evaluation. It is separate from the local application. Render preparation stopped at card verification. The live results below identify the deployments tested and do not indicate whether a deployment is still accessible. External reviewer feedback is **Pending**.
+The temporary Vercel environment supported B11 evaluation. It is separate from the local application. Render preparation stopped at card verification. The live results below identify the deployments tested and do not indicate whether a deployment is still accessible.
+
+On 30 December 2026, `c0cee14` introduced temporary password-free access through `REVIEWER_PUBLIC_UNTIL_UTC` after browser authentication problems. The review windows and lookup restrictions still applied. Basic authentication was configured to resume automatically at expiry. The runbook below describes the original authenticated setup.
 
 ### B11.3 live acceptance (2026-12-25)
 
